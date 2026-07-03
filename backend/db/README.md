@@ -63,6 +63,12 @@ Postgres migrations live in `db/migrations`.
 - keeps active paid subscriptions reflected as subscription-sourced accounts
 - refreshes `user_billing_account_summary` to read from the explicit account table
 
+`016_analytics_events.sql` adds first-party beta analytics storage:
+
+- stores explicit frontend UI events in `analytics_events`
+- keeps anonymous/session IDs separate from app users for the initial beta slice
+- indexes event name, session, and route path for funnel/debugging queries
+
 To apply the schema with `psql`:
 
 ```bash
@@ -77,9 +83,10 @@ psql "$DATABASE_URL" -f db/migrations/009_app_user_profile_metadata.sql
 psql "$DATABASE_URL" -f db/migrations/010_user_billing_account_summary.sql
 psql "$DATABASE_URL" -f db/migrations/011_user_billing_accounts.sql
 psql "$DATABASE_URL" -f db/migrations/013_stage_editorial_diagrams.sql
+psql "$DATABASE_URL" -f db/migrations/016_analytics_events.sql
 ```
 
-The backend now upserts `app_users`, `user_problem_progress`, and `practice_sessions` from authenticated API calls under `/v1/persistence/*`. Billing and onboarding tables are written by `/v1/billing/*`, `/v1/onboarding/*`, and Razorpay webhooks.
+The backend now upserts `app_users`, `user_problem_progress`, and `practice_sessions` from authenticated API calls under `/v1/persistence/*`. Billing and onboarding tables are written by `/v1/billing/*`, `/v1/onboarding/*`, and Razorpay webhooks. Frontend analytics events are written by `/v1/analytics/events`.
 
 To seed protected stage editorials for every catalog problem:
 

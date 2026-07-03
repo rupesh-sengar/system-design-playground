@@ -22,6 +22,8 @@ import {
   RazorpayWebhookService,
   RazorpayWebhookVerifier,
 } from "./modules/billing/razorpay.js";
+import { AnalyticsEventRepository } from "./modules/analytics/analytics.repository.js";
+import { createAnalyticsRouter } from "./modules/analytics/analytics.routes.js";
 import { createAiRouter } from "./modules/ai/ai.routes.js";
 import { StageEditorialRepository } from "./modules/editorials/editorials.repository.js";
 import { createEditorialsRouter } from "./modules/editorials/editorials.routes.js";
@@ -68,6 +70,7 @@ export const buildApp = (
 
   const llmProvider = createLlmProvider(config);
   const appUserRepository = new AppUserRepository(database);
+  const analyticsEventRepository = new AnalyticsEventRepository(database);
   const billingAccountRepository = new BillingAccountRepository(database);
   const billingCustomerRepository = new BillingCustomerRepository(database);
   const onboardingProfileRepository = new OnboardingProfileRepository(database);
@@ -105,6 +108,10 @@ export const buildApp = (
     }),
   );
   app.use(express.json({ limit: "1mb" }));
+  app.use(
+    "/v1/analytics",
+    createAnalyticsRouter({ analyticsEventRepository }),
+  );
   app.use("/v1/billing", createBillingPlanRouter({ config }));
   app.use(
     "/v1/issue-reports",

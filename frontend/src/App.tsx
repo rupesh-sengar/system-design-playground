@@ -31,6 +31,7 @@ import { AuthReturnNotice } from "@/features/auth/components/AuthReturnNotice";
 import { AuthSessionControl } from "@/features/auth/components/AuthSessionControl";
 import { ThemeModeControl } from "@/features/theme/components/ThemeModeControl";
 import { getCurrentRoutePath, useAppRoute } from "@/app/router";
+import { trackEvent } from "@/shared/analytics/analytics";
 import {
   PracticePlaygroundPage,
   type PlaygroundSaveStatus,
@@ -65,6 +66,7 @@ export default function App() {
   const [isIssueReportOpen, setIsIssueReportOpen] = useState(false);
   const [isTutorialOpen, setIsTutorialOpen] = useState(false);
   const lastNonAccountPathRef = useRef("/");
+  const lastTrackedRoutePathRef = useRef<string | null>(null);
   const {
     actions,
     access,
@@ -109,6 +111,9 @@ export default function App() {
     );
 
     if (randomProblemCandidates.length === 0) {
+      trackEvent("random_problem_clicked", {
+        candidateCount: 0,
+      });
       return;
     }
 
@@ -116,15 +121,31 @@ export default function App() {
       Math.random() * randomProblemCandidates.length,
     );
     const randomProblem = randomProblemCandidates[randomIndex];
+
+    trackEvent("random_problem_clicked", {
+      candidateCount: randomProblemCandidates.length,
+      category: randomProblem.category,
+      difficulty: randomProblem.difficulty,
+      problemId: randomProblem.id,
+    });
     actions.selectProblem(randomProblem.id);
 
     goToPlayground(randomProblem.id);
   };
 
   const handleSelectProblem = (problemId: string): void => {
+    const selectedProblem = findProblemById(problemId);
+    const isLocked = isProblemLocked(problemId);
+
+    trackEvent("problem_selected", {
+      category: selectedProblem?.category,
+      difficulty: selectedProblem?.difficulty,
+      isLocked,
+      problemId,
+    });
     actions.selectProblem(problemId);
 
-    if (isProblemLocked(problemId)) {
+    if (isLocked) {
       goToPricing();
       return;
     }
@@ -199,9 +220,38 @@ export default function App() {
     }
   }, [route]);
 
+  useEffect(() => {
+    const routePath = getCurrentRoutePath() || "/";
+
+    if (lastTrackedRoutePathRef.current === routePath) {
+      return;
+    }
+
+    lastTrackedRoutePathRef.current = routePath;
+    trackEvent("route_viewed", {
+      problemId: route.name === "playground" ? route.problemId : undefined,
+      routeName: route.name,
+    });
+  }, [route]);
+
   const handleCloseAccount = useCallback((): void => {
     goToPath(lastNonAccountPathRef.current || "/");
   }, [goToPath]);
+
+  const handleOpenAccount = useCallback((): void => {
+    trackEvent("account_opened", {
+      routeName: route.name,
+    });
+    goToAccount();
+  }, [goToAccount, route.name]);
+
+  const handleOpenIssueReport = (): void => {
+    trackEvent("issue_report_opened", {
+      problemId: route.name === "playground" ? route.problemId : undefined,
+      routeName: route.name,
+    });
+    setIsIssueReportOpen(true);
+  };
 
   const renderToolbar = (leadingControl?: ReactNode) => (
     <div className="app-toolbar">
@@ -246,7 +296,7 @@ export default function App() {
             aria-label="Report an issue"
             className="app-toolbar__icon-button"
             type="button"
-            onClick={() => setIsIssueReportOpen(true)}
+            onClick={handleOpenIssueReport}
           >
             <Bug aria-hidden="true" size={18} strokeWidth={2} />
           </button>
@@ -277,7 +327,7 @@ export default function App() {
         ) : null}
         <ThemeModeControl />
         <AuthSessionControl
-          onOpenAccount={goToAccount}
+          onOpenAccount={handleOpenAccount}
           onOpenGuide={
             isAuthenticated ? () => setIsTutorialOpen(true) : undefined
           }
@@ -421,7 +471,7 @@ export default function App() {
         {renderHeader()}
 
         <PricingPage
-          onOpenAccount={goToAccount}
+          onOpenAccount={handleOpenAccount}
         />
         {renderOverlays()}
       </div>

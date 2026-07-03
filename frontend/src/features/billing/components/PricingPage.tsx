@@ -2,6 +2,7 @@ import { ArrowRight, Check, Minus } from "lucide-react";
 import { useMemo, useState } from "react";
 import { buildPricingRoute } from "@/app/router";
 import { useAppAuth } from "@/features/auth/app-auth";
+import { trackEvent } from "@/shared/analytics/analytics";
 import { getApiErrorMessage } from "@/shared/api/http";
 import {
   type BillingInterval,
@@ -359,6 +360,11 @@ export const PricingPage = ({ onOpenAccount }: PricingPageProps) => {
   const currentPlanLabel = plansByTier.get(currentPlanTier)?.label ?? "Free";
 
   const selectPlanColumn = (tier: PlanTier): void => {
+    trackEvent("plan_selected", {
+      canUpgrade: canUpgradeToPlan(tier),
+      currentPlanTier,
+      selectedPlanTier: tier,
+    });
     setSelectedPaidPlan(
       canUpgradeToPlan(tier) && isPaidPlan(tier) ? tier : null,
     );
@@ -381,6 +387,11 @@ export const PricingPage = ({ onOpenAccount }: PricingPageProps) => {
     interval: BillingInterval,
   ): Promise<void> => {
     setCheckoutRuntimeError(null);
+    trackEvent("checkout_clicked", {
+      interval,
+      isAuthenticated,
+      plan,
+    });
 
     if (!isConfigured || !isAuthenticated) {
       await login({

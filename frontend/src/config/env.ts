@@ -2,6 +2,7 @@ export type AppEnvironment = "local" | "production";
 
 export interface FrontendFeatureFlags {
   aiReview: boolean;
+  analytics: boolean;
   auth: boolean;
   billing: boolean;
   developmentNotice: boolean;
@@ -91,6 +92,10 @@ const buildConfig = (): FrontendConfig => {
     },
     features: {
       aiReview: getBooleanEnvValue(import.meta.env.VITE_ENABLE_AI_REVIEW, true),
+      analytics: getBooleanEnvValue(
+        import.meta.env.VITE_ENABLE_ANALYTICS,
+        false,
+      ),
       auth: getBooleanEnvValue(import.meta.env.VITE_ENABLE_AUTH, true),
       billing: getBooleanEnvValue(import.meta.env.VITE_ENABLE_BILLING, true),
       developmentNotice: getBooleanEnvValue(

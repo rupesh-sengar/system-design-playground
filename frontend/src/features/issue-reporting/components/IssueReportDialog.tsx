@@ -15,6 +15,7 @@ import {
   useState,
 } from "react";
 import { createPortal } from "react-dom";
+import { trackEvent } from "@/shared/analytics/analytics";
 import { getApiErrorMessage } from "@/shared/api/http";
 import { useToast } from "@/shared/toast/toast-provider";
 import {
@@ -202,6 +203,11 @@ export const IssueReportDialog = ({
         reporterEmail: reporterEmailValue || null,
         reporterName: reporterNameValue || null,
         title,
+      });
+      trackEvent("issue_report_submitted", {
+        category: formState.category,
+        problemId: problemId ?? undefined,
+        routeName,
       });
       toast.success("Your report has been saved for review.", {
         title: "Issue reported",

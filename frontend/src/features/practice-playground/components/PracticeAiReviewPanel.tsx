@@ -8,6 +8,7 @@ import {
 } from "lucide-react";
 import { frontendConfig } from "@/config/env";
 import { useAppAuth } from "@/features/auth/app-auth";
+import { trackEvent } from "@/shared/analytics/analytics";
 import { Loader } from "@/shared/ui/Loader";
 import "@/shared/ui/shared-ui.css";
 import "./PracticeAiReviewPanel.css";
@@ -347,6 +348,13 @@ export const PracticeAiReviewPanel = ({
     !activeStageState.validationError;
 
   const handleRequestHints = (): void => {
+    trackEvent("ai_hints_requested", {
+      actionMode,
+      activeStageTitle,
+      isAuthenticated,
+      signInRequired: showSignInCta,
+    });
+
     if (showSignInCta) {
       void login();
       return;

@@ -54,8 +54,14 @@ VITE_ENABLE_AUTH=true
 VITE_ENABLE_BILLING=true
 VITE_ENABLE_ONBOARDING=true
 VITE_ENABLE_AI_REVIEW=true
+VITE_ENABLE_ANALYTICS=false
 VITE_ENABLE_DEVELOPMENT_NOTICE=true
 ```
+
+`VITE_ENABLE_ANALYTICS=true` enables first-party UI analytics. Events are sent
+to the backend analytics ingestion route and stored in Postgres; do not send
+notes, diagrams, answers, emails, names, or payment details as event
+properties.
 
 ## Auth0 configuration
 

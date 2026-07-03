@@ -2,6 +2,7 @@ import { ArrowRight, Check, Target } from "lucide-react";
 import { type FormEvent, useEffect, useMemo, useState } from "react";
 import { buildOnboardingRoute } from "@/app/router";
 import { useAppAuth } from "@/features/auth/app-auth";
+import { trackEvent } from "@/shared/analytics/analytics";
 import { getApiErrorMessage } from "@/shared/api/http";
 import {
   useGetOnboardingProfileQuery,
@@ -150,6 +151,13 @@ export const OnboardingPage = ({
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>): Promise<void> => {
     event.preventDefault();
+    trackEvent("onboarding_save_clicked", {
+      experienceLevel,
+      focusAreaCount: focusAreas.length,
+      interviewTimeline,
+      isAuthenticated,
+      targetRole,
+    });
 
     if (!isConfigured || !isAuthenticated) {
       await login({

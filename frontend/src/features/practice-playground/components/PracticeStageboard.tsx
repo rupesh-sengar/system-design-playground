@@ -9,6 +9,7 @@ import {
   Minimize2,
   ShieldCheck,
 } from "lucide-react";
+import { trackEvent } from "@/shared/analytics/analytics";
 import { RichTextEditor } from "@/shared/ui/RichTextEditor";
 import {
   AiCreditTooltip,
@@ -88,7 +89,14 @@ export const PracticeStageboard = ({
                 : ""
             }`}
             type="button"
-            onClick={() => actions.setActiveStage(stage.id)}
+            onClick={() => {
+              trackEvent("practice_stage_changed", {
+                source: "stage_strip",
+                stageId: stage.id,
+                previousStageId: activeStage.id,
+              });
+              actions.setActiveStage(stage.id);
+            }}
           >
             <span
               aria-hidden="true"
@@ -142,7 +150,13 @@ export const PracticeStageboard = ({
                   }`}
                   role="tab"
                   type="button"
-                  onClick={() => onActiveDesignSurfaceChange("diagram")}
+                  onClick={() => {
+                    trackEvent("playground_surface_changed", {
+                      stageId: activeStage.id,
+                      surface: "diagram",
+                    });
+                    onActiveDesignSurfaceChange("diagram");
+                  }}
                 >
                   <LayoutDashboard
                     aria-hidden="true"
@@ -160,7 +174,13 @@ export const PracticeStageboard = ({
                   }`}
                   role="tab"
                   type="button"
-                  onClick={() => onActiveDesignSurfaceChange("notes")}
+                  onClick={() => {
+                    trackEvent("playground_surface_changed", {
+                      stageId: activeStage.id,
+                      surface: "notes",
+                    });
+                    onActiveDesignSurfaceChange("notes");
+                  }}
                 >
                   <FileText aria-hidden="true" size={14} strokeWidth={2} />
                   Notes
@@ -199,7 +219,14 @@ export const PracticeStageboard = ({
         <button
           className="secondary-action"
           type="button"
-          onClick={actions.goToPreviousStage}
+          onClick={() => {
+            trackEvent("practice_stage_changed", {
+              direction: "previous",
+              source: "footer_button",
+              stageId: activeStage.id,
+            });
+            actions.goToPreviousStage();
+          }}
         >
           <ChevronLeft aria-hidden="true" size={15} strokeWidth={2} />
           Previous
@@ -211,7 +238,13 @@ export const PracticeStageboard = ({
               : ""
           }`}
           type="button"
-          onClick={() => actions.toggleStageComplete(activeStage.id)}
+          onClick={() => {
+            trackEvent("practice_stage_completion_toggled", {
+              isComplete: !activeStageDraft.isComplete,
+              stageId: activeStage.id,
+            });
+            actions.toggleStageComplete(activeStage.id);
+          }}
         >
           {activeStageDraft.isComplete ? (
             <CircleDashed aria-hidden="true" size={15} strokeWidth={2} />
@@ -227,7 +260,13 @@ export const PracticeStageboard = ({
             className="primary-action"
             type="button"
             disabled={authReady ? !assistant.canValidateDraft : false}
-            onClick={onValidateDraft}
+            onClick={() => {
+              trackEvent("ai_validation_requested", {
+                canValidateDraft: assistant.canValidateDraft,
+                stageId: activeStage.id,
+              });
+              onValidateDraft();
+            }}
           >
             <ShieldCheck aria-hidden="true" size={15} strokeWidth={2} />
             {assistant.activeStageState.validationStatus === "loading"
@@ -238,7 +277,14 @@ export const PracticeStageboard = ({
         <button
           className="primary-action"
           type="button"
-          onClick={actions.goToNextStage}
+          onClick={() => {
+            trackEvent("practice_stage_changed", {
+              direction: "next",
+              source: "footer_button",
+              stageId: activeStage.id,
+            });
+            actions.goToNextStage();
+          }}
         >
           Next
           <ChevronRight aria-hidden="true" size={15} strokeWidth={2} />
