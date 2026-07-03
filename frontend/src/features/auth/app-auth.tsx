@@ -8,6 +8,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { buildHomeRoute, getCurrentRoutePath } from "@/app/router";
 import { requestJson, setApiAccessTokenResolver } from "@/shared/api/http";
 import {
   buildAuth0EndpointUrl,
@@ -22,7 +23,7 @@ interface AuthRedirectOptions {
   intent?: AuthIntent;
   loginHint?: string;
   method?: "popup" | "redirect";
-  returnToHash?: string;
+  returnToPath?: string;
 }
 
 interface AppAuthContextValue {
@@ -43,6 +44,25 @@ interface AppAuthContextValue {
 
 type RedirectAppState = AppState & {
   returnToHash?: string;
+  returnToPath?: string;
+};
+
+const normalizeReturnPath = (path: string | null | undefined): string => {
+  if (!path) {
+    return buildHomeRoute();
+  }
+
+  if (path.startsWith("#/")) {
+    const legacyPath = path.slice(1) || buildHomeRoute();
+
+    return legacyPath.startsWith("//") ? buildHomeRoute() : legacyPath;
+  }
+
+  const normalizedPath = path.startsWith("/")
+    ? path
+    : `/${path.replace(/^\/+/, "")}`;
+
+  return normalizedPath.startsWith("//") ? buildHomeRoute() : normalizedPath;
 };
 
 const auth0Config = getAuth0Config();
@@ -248,7 +268,9 @@ const Auth0Bridge = ({ children }: PropsWithChildren) => {
 
       await loginWithRedirect({
         appState: {
-          returnToHash: options?.returnToHash ?? (window.location.hash || "#/"),
+          returnToPath: normalizeReturnPath(
+            options?.returnToPath ?? getCurrentRoutePath(),
+          ),
         },
         authorizationParams,
       });
@@ -370,10 +392,12 @@ export const AppAuthProvider = ({ children }: PropsWithChildren) => {
       domain={auth0Config.domain}
       onRedirectCallback={(appState) => {
         const redirectState = appState as RedirectAppState | undefined;
-        const nextHash = redirectState?.returnToHash ?? "#/";
-        const cleanedUrl = `/${nextHash}`;
+        const cleanedUrl = normalizeReturnPath(
+          redirectState?.returnToPath ?? redirectState?.returnToHash,
+        );
 
         window.history.replaceState({}, document.title, cleanedUrl);
+        window.dispatchEvent(new Event("popstate"));
       }}
     >
       <Auth0Bridge>{children}</Auth0Bridge>

@@ -30,7 +30,7 @@ public final class OnboardingPage {
 
     public void open() {
         seedFirstRunState();
-        driver.get(config.hashRouteUrl("#/onboarding"));
+        driver.get(config.routeUrl("/onboarding"));
         wait.until(ExpectedConditions.visibilityOfElementLocated(PAGE_TITLE));
         closeTutorialIfPresent();
         dismissDevelopmentNoticeIfPresent();

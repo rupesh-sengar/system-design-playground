@@ -1,5 +1,6 @@
 import { ArrowRight, Check, Target } from "lucide-react";
 import { type FormEvent, useEffect, useMemo, useState } from "react";
+import { buildOnboardingRoute } from "@/app/router";
 import { useAppAuth } from "@/features/auth/app-auth";
 import { getApiErrorMessage } from "@/shared/api/http";
 import {
@@ -153,7 +154,7 @@ export const OnboardingPage = ({
     if (!isConfigured || !isAuthenticated) {
       await login({
         intent: "signup",
-        returnToHash: "#/onboarding",
+        returnToPath: buildOnboardingRoute(),
       });
       return;
     }

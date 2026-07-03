@@ -7,6 +7,7 @@ import {
   Mail,
   UserPlus,
 } from "lucide-react";
+import { buildHomeRoute } from "@/app/router";
 import { useAppAuth } from "../app-auth";
 import type { AuthMode } from "@/app/router";
 import "@/shared/ui/shared-ui.css";
@@ -107,7 +108,7 @@ export const AuthPage = ({ mode, onContinue, onModeChange }: AuthPageProps) => {
         intent: mode,
         loginHint: trimmedEmail || undefined,
         method: "popup",
-        returnToHash: "#/",
+        returnToPath: buildHomeRoute(),
       });
       onContinue();
     } catch (error) {

@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { ArrowRight, MailCheck } from "lucide-react";
+import { buildHomeRoute, getCurrentRoutePath } from "@/app/router";
 import { useAppAuth } from "../app-auth";
 import "./auth-return-notice.css";
 
@@ -20,7 +21,7 @@ const cleanAuthCallbackQuery = (): void => {
     return;
   }
 
-  const nextUrl = `${window.location.pathname}${window.location.hash || "#/"}`;
+  const nextUrl = window.location.pathname || buildHomeRoute();
 
   window.history.replaceState({}, document.title, nextUrl);
 };
@@ -68,7 +69,7 @@ export const AuthReturnNotice = () => {
           type="button"
           onClick={() =>
             void login({
-              returnToHash: window.location.hash || "#/",
+              returnToPath: getCurrentRoutePath() || buildHomeRoute(),
             })
           }
         >

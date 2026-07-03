@@ -23,9 +23,25 @@ export type AppRoute =
       name: "pricing";
     };
 
-const parseRoute = (hash: string): AppRoute => {
-  const normalizedHash = hash.replace(/^#/, "");
-  const routePath = normalizedHash.split("?")[0] ?? normalizedHash;
+const normalizePath = (path: string): string => {
+  const routePath = path.split("?")[0] ?? path;
+  const normalizedPath = routePath.startsWith("/")
+    ? routePath
+    : `/${routePath}`;
+
+  if (normalizedPath.startsWith("//")) {
+    return "/";
+  }
+
+  if (normalizedPath.length <= 1) {
+    return "/";
+  }
+
+  return normalizedPath.replace(/\/+$/, "");
+};
+
+const parseRoute = (path: string): AppRoute => {
+  const routePath = normalizePath(path);
 
   if (
     routePath === "" ||
@@ -77,58 +93,107 @@ const parseRoute = (hash: string): AppRoute => {
   };
 };
 
-export const buildHomeRoute = (): string => "#/";
+export const buildHomeRoute = (): string => "/";
 
-export const buildLibraryRoute = (): string => "#/problems";
+export const buildLibraryRoute = (): string => "/problems";
 
-export const buildPricingRoute = (): string => "#/pricing";
+export const buildPricingRoute = (): string => "/pricing";
 
-export const buildOnboardingRoute = (): string => "#/onboarding";
+export const buildOnboardingRoute = (): string => "/onboarding";
 
-export const buildAccountRoute = (): string => "#/account";
+export const buildAccountRoute = (): string => "/account";
 
 export const buildPlaygroundRoute = (problemId: string): string =>
-  `#/playground/${encodeURIComponent(problemId)}`;
+  `/playground/${encodeURIComponent(problemId)}`;
+
+export const getCurrentRoutePath = (): string =>
+  `${window.location.pathname}${window.location.search}`;
+
+const getLegacyHashPath = (): string | null => {
+  const { hash } = window.location;
+
+  if (!hash.startsWith("#/")) {
+    return null;
+  }
+
+  const legacyPath = hash.replace(/^#/, "");
+
+  return legacyPath || "/";
+};
+
+const getBrowserRoutePath = (): string =>
+  getLegacyHashPath() ?? getCurrentRoutePath();
+
+const migrateLegacyHashPath = (): string => {
+  const legacyPath = getLegacyHashPath();
+
+  if (!legacyPath) {
+    return getCurrentRoutePath();
+  }
+
+  const legacySearchStart = legacyPath.indexOf("?");
+  const legacyPathname =
+    legacySearchStart >= 0 ? legacyPath.slice(0, legacySearchStart) : legacyPath;
+  const legacySearch =
+    legacySearchStart >= 0 ? legacyPath.slice(legacySearchStart) : "";
+  const nextPath = `${normalizePath(legacyPathname)}${
+    window.location.search || legacySearch
+  }`;
+
+  window.history.replaceState({}, document.title, nextPath);
+
+  return nextPath;
+};
 
 export const useAppRoute = () => {
   const [route, setRoute] = useState<AppRoute>(() =>
-    parseRoute(window.location.hash),
+    parseRoute(getBrowserRoutePath()),
   );
 
   useEffect(() => {
-    const handleHashChange = (): void => {
-      setRoute(parseRoute(window.location.hash));
+    const handlePopState = (): void => {
+      setRoute(parseRoute(getBrowserRoutePath()));
     };
 
-    window.addEventListener("hashchange", handleHashChange);
+    setRoute(parseRoute(migrateLegacyHashPath()));
+    window.addEventListener("popstate", handlePopState);
 
     return () => {
-      window.removeEventListener("hashchange", handleHashChange);
+      window.removeEventListener("popstate", handlePopState);
     };
   }, []);
 
+  const navigateTo = (path: string): void => {
+    if (path === getCurrentRoutePath()) {
+      return;
+    }
+
+    window.history.pushState({}, document.title, path);
+    setRoute(parseRoute(path));
+  };
+
   const goToLibrary = (): void => {
-    window.location.hash = buildLibraryRoute();
+    navigateTo(buildLibraryRoute());
   };
 
   const goToPricing = (): void => {
-    window.location.hash = buildPricingRoute();
+    navigateTo(buildPricingRoute());
   };
 
   const goToOnboarding = (): void => {
-    window.location.hash = buildOnboardingRoute();
+    navigateTo(buildOnboardingRoute());
   };
 
   const goToAccount = (): void => {
-    window.location.hash = buildAccountRoute();
+    navigateTo(buildAccountRoute());
   };
 
   const goToHome = (): void => {
-    window.location.hash = buildHomeRoute();
+    navigateTo(buildHomeRoute());
   };
 
   const goToPlayground = (problemId: string): void => {
-    window.location.hash = buildPlaygroundRoute(problemId);
+    navigateTo(buildPlaygroundRoute(problemId));
   };
 
   return {
@@ -139,5 +204,6 @@ export const useAppRoute = () => {
     goToOnboarding,
     goToPlayground,
     goToPricing,
+    goToPath: navigateTo,
   };
 };

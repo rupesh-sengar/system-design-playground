@@ -65,7 +65,7 @@ const createInitialFormState = (
 });
 
 const getPagePath = (): string => {
-  const pagePath = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+  const pagePath = `${window.location.pathname}${window.location.search}`;
 
   return pagePath.slice(0, 2048);
 };

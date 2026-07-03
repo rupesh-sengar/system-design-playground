@@ -75,10 +75,10 @@ public final class TestConfig {
         return timeout;
     }
 
-    public String hashRouteUrl(String hashRoute) {
-        String normalizedHash = hashRoute.startsWith("#") ? hashRoute : "#/" + hashRoute.replaceFirst("^/+", "");
+    public String routeUrl(String routePath) {
+        String normalizedPath = routePath.startsWith("/") ? routePath : "/" + routePath.replaceFirst("^/+", "");
 
-        return appBaseUrl + "/" + normalizedHash;
+        return appBaseUrl + normalizedPath;
     }
 
     private static String normalizeBaseUrl(String rawUrl) {

@@ -21,6 +21,7 @@ import {
   useMemo,
   useState,
 } from "react";
+import { buildAccountRoute } from "@/app/router";
 import { useAppAuth } from "@/features/auth/app-auth";
 import {
   useGetOnboardingProfileQuery,
@@ -720,7 +721,7 @@ export const AccountBillingPage = ({
         type="button"
         onClick={() =>
           void login({
-            returnToHash: "#/account",
+            returnToPath: buildAccountRoute(),
           })
         }
       >

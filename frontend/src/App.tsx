@@ -30,7 +30,7 @@ import { useAppAuth } from "@/features/auth/app-auth";
 import { AuthReturnNotice } from "@/features/auth/components/AuthReturnNotice";
 import { AuthSessionControl } from "@/features/auth/components/AuthSessionControl";
 import { ThemeModeControl } from "@/features/theme/components/ThemeModeControl";
-import { useAppRoute } from "@/app/router";
+import { getCurrentRoutePath, useAppRoute } from "@/app/router";
 import {
   PracticePlaygroundPage,
   type PlaygroundSaveStatus,
@@ -52,6 +52,7 @@ export default function App() {
     goToAccount,
     goToHome,
     goToLibrary,
+    goToPath,
     goToPlayground,
     goToPricing,
     route,
@@ -63,7 +64,7 @@ export default function App() {
   );
   const [isIssueReportOpen, setIsIssueReportOpen] = useState(false);
   const [isTutorialOpen, setIsTutorialOpen] = useState(false);
-  const lastNonAccountHashRef = useRef("#/");
+  const lastNonAccountPathRef = useRef("/");
   const {
     actions,
     access,
@@ -194,13 +195,13 @@ export default function App() {
 
   useEffect(() => {
     if (route.name !== "account") {
-      lastNonAccountHashRef.current = window.location.hash || "#/";
+      lastNonAccountPathRef.current = getCurrentRoutePath() || "/";
     }
   }, [route]);
 
   const handleCloseAccount = useCallback((): void => {
-    window.location.hash = lastNonAccountHashRef.current || "#/";
-  }, []);
+    goToPath(lastNonAccountPathRef.current || "/");
+  }, [goToPath]);
 
   const renderToolbar = (leadingControl?: ReactNode) => (
     <div className="app-toolbar">

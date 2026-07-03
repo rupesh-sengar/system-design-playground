@@ -1,5 +1,6 @@
 import { ArrowRight, Check, Minus } from "lucide-react";
 import { useMemo, useState } from "react";
+import { buildPricingRoute } from "@/app/router";
 import { useAppAuth } from "@/features/auth/app-auth";
 import { getApiErrorMessage } from "@/shared/api/http";
 import {
@@ -384,7 +385,7 @@ export const PricingPage = ({ onOpenAccount }: PricingPageProps) => {
     if (!isConfigured || !isAuthenticated) {
       await login({
         intent: "signup",
-        returnToHash: "#/pricing",
+        returnToPath: buildPricingRoute(),
       });
       return;
     }
@@ -397,7 +398,7 @@ export const PricingPage = ({ onOpenAccount }: PricingPageProps) => {
       const response = await createCheckoutSession({
         interval,
         plan,
-        returnPath: "#/pricing",
+        returnPath: buildPricingRoute(),
       }).unwrap();
 
       await loadRazorpayCheckout();
