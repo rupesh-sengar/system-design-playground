@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { frontendConfig } from "@/config/env";
 import { useAppAuth } from "@/features/auth/app-auth";
 import { useGetBillingAccountQuery } from "@/features/billing/api/billingApi";
 import { getApiErrorDetails } from "@/shared/api/http";
@@ -197,18 +196,17 @@ export const usePracticePlayground = (
   const [persistedRemoteSnapshot, setPersistedRemoteSnapshot] = useState<
     string | null
   >(null);
+  // The billing feature flag controls billing UI, not account entitlements.
+  // Keep protected features off until the backend explicitly grants them.
   const { data: billingAccount } = useGetBillingAccountQuery(undefined, {
-    skip: !frontendConfig.features.billing || !isApiAuthReady,
+    skip: !isApiAuthReady,
   });
   const hasCloudSync =
-    !frontendConfig.features.billing ||
-    Boolean(billingAccount?.entitlements.cloudSync);
+    isApiAuthReady && billingAccount?.entitlements.cloudSync === true;
   const hasEditorialAccess =
-    !frontendConfig.features.billing ||
-    Boolean(billingAccount?.entitlements.editorials);
+    isApiAuthReady && billingAccount?.entitlements.editorials === true;
   const hasAdvancedReview =
-    !frontendConfig.features.billing ||
-    Boolean(billingAccount?.entitlements.advancedReview);
+    isApiAuthReady && billingAccount?.entitlements.advancedReview === true;
   const shouldUseRemotePersistence = isApiAuthReady && hasCloudSync;
   const {
     data: persistedSession,

@@ -6,7 +6,6 @@ import {
   useRef,
   useState,
 } from "react";
-import { frontendConfig } from "@/config/env";
 import { useAppAuth } from "@/features/auth/app-auth";
 import { useGetBillingAccountQuery } from "@/features/billing/api/billingApi";
 import { getApiErrorMessage } from "@/shared/api/http";
@@ -97,15 +96,16 @@ export const useProblemLibrary = (): ProblemLibraryViewModel => {
   const bookmarked = usePersistentIdSet(STORAGE_KEYS.bookmarked);
   const practiced = usePersistentIdSet(STORAGE_KEYS.practiced);
   const started = usePersistentIdSet(STORAGE_KEYS.started);
+  // The billing feature flag controls billing UI, not account entitlements.
+  // Keep protected features off until the backend explicitly grants them.
   const { data: billingAccount } = useGetBillingAccountQuery(undefined, {
-    skip: !frontendConfig.features.billing || !isApiAuthReady,
+    skip: !isApiAuthReady,
   });
   const hasPremiumCatalog =
-    !frontendConfig.features.billing ||
-    Boolean(billingAccount?.entitlements.premiumCatalog);
+    isApiAuthReady &&
+    billingAccount?.entitlements.premiumCatalog === true;
   const hasCloudSync =
-    !frontendConfig.features.billing ||
-    Boolean(billingAccount?.entitlements.cloudSync);
+    isApiAuthReady && billingAccount?.entitlements.cloudSync === true;
   const shouldUseRemoteProgress = isApiAuthReady && hasCloudSync;
   const catalogProblems = problems;
   const catalogCategories = useMemo(

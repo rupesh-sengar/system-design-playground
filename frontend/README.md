@@ -7,10 +7,10 @@ A React + TypeScript + Vite practice app for system design interview prep. The p
 - 60+ seeded system design problems with `Easy`, `Medium`, and `Hard` difficulty labels
 - Search, category, difficulty, and status filtering
 - Random drill button for interview practice
-- Bookmark and practiced state synced to Postgres for signed-in users, with browser fallback for guests
+- Bookmark and practiced state saved in the browser for Free users and synced to Postgres for paid users
 - Detail panel with scale targets, design focus areas, pitfalls, and follow-up variants
 - A six-stage interview playground for requirements, entities, interfaces, data flow, high-level design, and deep dives
-- Per-problem practice sessions synced to Postgres for signed-in users, with browser fallback for guests
+- Per-problem practice sessions saved in the browser for Free users and synced to Postgres for paid users
 
 ## Project structure
 

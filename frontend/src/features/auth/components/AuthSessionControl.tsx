@@ -351,8 +351,7 @@ export const AuthSessionControl = ({
               <X aria-hidden="true" size={14} strokeWidth={2} />
             </button>
             <span className="session-nav__signup-popout-copy">
-              Create a free account to save progress and keep your practice
-              history.
+              Create a free account to use AI feedback and start practicing.
             </span>
           </aside>
         ) : null}
