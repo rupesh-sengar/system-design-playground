@@ -4,6 +4,10 @@ import {
   TooManyRequestsError,
 } from "../../shared/http/errors.js";
 import type {
+  BetaWaitlistMembership,
+  BetaWaitlistRepository,
+} from "../beta/beta.repository.js";
+import type {
   BillingAccountRecord,
   BillingAccountRepository,
   BillingPlanSource,
@@ -14,7 +18,10 @@ import type {
   UserSubscriptionRepository,
 } from "./billing.repository.js";
 
+export type EffectiveBillingPlanSource = BillingPlanSource | "beta";
+
 export interface BillingAccountState {
+  betaAccess: BetaWaitlistMembership | null;
   entitlements: {
     advancedReview: boolean;
     aiFeedback: boolean;
@@ -25,7 +32,7 @@ export interface BillingAccountState {
   plan: {
     isPaid: boolean;
     monthlyAiQuotaOverride: number | null;
-    source: BillingPlanSource;
+    source: EffectiveBillingPlanSource;
     tier: PlanTier;
   };
   subscription: UserSubscriptionRecord | null;
@@ -66,19 +73,57 @@ const getCalendarMonthUsagePeriod = (): AiUsagePeriod => {
   };
 };
 
-const resolveActivePlanTier = (
+interface EffectivePlan {
+  source: EffectiveBillingPlanSource;
+  tier: PlanTier;
+}
+
+const hasActivePaidSubscription = (
+  subscription: UserSubscriptionRecord | null,
+): subscription is UserSubscriptionRecord =>
+  Boolean(
+    subscription &&
+      subscription.planTier !== "free" &&
+      PAID_ACTIVE_STATUSES.has(subscription.status),
+  );
+
+const resolveEffectivePlan = (
   billingAccount: BillingAccountRecord,
   subscription: UserSubscriptionRecord | null,
-): PlanTier => {
+  betaAccess: BetaWaitlistMembership | null,
+): EffectivePlan => {
   if (billingAccount.planSource === "admin") {
-    return billingAccount.planTier;
+    return {
+      source: "admin",
+      tier: billingAccount.planTier,
+    };
   }
 
-  if (!subscription || !PAID_ACTIVE_STATUSES.has(subscription.status)) {
-    return billingAccount.planTier;
+  if (hasActivePaidSubscription(subscription)) {
+    return {
+      source: "subscription",
+      tier: subscription.planTier,
+    };
   }
 
-  return subscription.planTier;
+  if (betaAccess?.status === "active") {
+    return {
+      source: "beta",
+      tier: "plus",
+    };
+  }
+
+  if (billingAccount.planSource === "subscription") {
+    return {
+      source: "default",
+      tier: "free",
+    };
+  }
+
+  return {
+    source: billingAccount.planSource,
+    tier: billingAccount.planTier,
+  };
 };
 
 const getMonthlyAiLimit = (
@@ -104,8 +149,9 @@ const parseOptionalDate = (value: string | null): Date | null => {
 const resolveAiUsagePeriod = (
   tier: PlanTier,
   subscription: UserSubscriptionRecord | null,
+  source: EffectiveBillingPlanSource,
 ): AiUsagePeriod => {
-  if (tier === "free") {
+  if (tier === "free" || source !== "subscription") {
     return getCalendarMonthUsagePeriod();
   }
 
@@ -127,6 +173,7 @@ export class BillingAccessService {
   constructor(
     private readonly config: AppConfig,
     private readonly billingAccountRepository: BillingAccountRepository,
+    private readonly betaWaitlistRepository: BetaWaitlistRepository,
     private readonly subscriptionRepository: UserSubscriptionRepository,
     private readonly usageEventRepository: UsageEventRepository,
   ) {}
@@ -135,21 +182,19 @@ export class BillingAccessService {
     let billingAccount = await this.billingAccountRepository.ensureForUser(
       userId,
     );
-    const subscription =
-      await this.subscriptionRepository.findCurrentByUserId(userId);
-    const hasActivePaidSubscription = Boolean(
-      subscription &&
-        subscription.planTier !== "free" &&
-        PAID_ACTIVE_STATUSES.has(subscription.status),
-    );
+    const [betaAccess, subscription] = await Promise.all([
+      this.betaWaitlistRepository.findByUserId(userId),
+      this.subscriptionRepository.findCurrentByUserId(userId),
+    ]);
+    const hasActiveSubscription = hasActivePaidSubscription(subscription);
 
     if (
       subscription &&
       billingAccount.planSource !== "admin" &&
-      ((hasActivePaidSubscription &&
+      ((hasActiveSubscription &&
         (billingAccount.planTier !== subscription.planTier ||
           billingAccount.planSource !== "subscription")) ||
-        (!hasActivePaidSubscription &&
+        (!hasActiveSubscription &&
           billingAccount.planSource === "subscription"))
     ) {
       billingAccount =
@@ -160,32 +205,39 @@ export class BillingAccessService {
         });
     }
 
-    const tier = resolveActivePlanTier(billingAccount, subscription);
+    const effectivePlan = resolveEffectivePlan(
+      billingAccount,
+      subscription,
+      betaAccess,
+    );
+    const { source, tier } = effectivePlan;
     const monthlyAiLimit = getMonthlyAiLimit(
       this.config,
       billingAccount,
       tier,
     );
-    const aiUsagePeriod = resolveAiUsagePeriod(tier, subscription);
+    const aiUsagePeriod = resolveAiUsagePeriod(tier, subscription, source);
     const monthlyAiUsed = await this.usageEventRepository.countAiUsage({
       periodEnd: aiUsagePeriod.end,
       periodStart: aiUsagePeriod.start,
       userId,
     });
-    const isPaid = tier !== "free";
+    const hasPaidFeatures = tier !== "free";
+    const isPaid = hasPaidFeatures && source !== "beta";
 
     return {
+      betaAccess,
       entitlements: {
         advancedReview: tier === "pro",
         aiFeedback: monthlyAiLimit > 0,
-        cloudSync: isPaid,
-        editorials: isPaid,
-        premiumCatalog: isPaid,
+        cloudSync: hasPaidFeatures,
+        editorials: hasPaidFeatures,
+        premiumCatalog: hasPaidFeatures,
       },
       plan: {
         isPaid,
         monthlyAiQuotaOverride: billingAccount.monthlyAiQuotaOverride,
-        source: billingAccount.planSource,
+        source,
         tier,
       },
       subscription,

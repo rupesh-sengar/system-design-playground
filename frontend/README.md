@@ -7,10 +7,11 @@ A React + TypeScript + Vite practice app for system design interview prep. The p
 - 60+ seeded system design problems with `Easy`, `Medium`, and `Hard` difficulty labels
 - Search, category, difficulty, and status filtering
 - Random drill button for interview practice
-- Bookmark and practiced state saved in the browser for Free users and synced to Postgres for paid users
+- Approval-gated, account-bound beta waitlist; approved members receive complimentary Plus access
+- Bookmark and practiced state saved in the browser for Free users and synced to Postgres for Plus, Pro, and active beta users
 - Detail panel with scale targets, design focus areas, pitfalls, and follow-up variants
 - A six-stage interview playground for requirements, entities, interfaces, data flow, high-level design, and deep dives
-- Per-problem practice sessions saved in the browser for Free users and synced to Postgres for paid users
+- Per-problem practice sessions saved in the browser for Free users and synced to Postgres for Plus, Pro, and active beta users
 
 ## Project structure
 
@@ -51,12 +52,32 @@ Feature flags can be toggled per environment:
 
 ```bash
 VITE_ENABLE_AUTH=true
+VITE_ENABLE_BETA_WAITLIST=true
 VITE_ENABLE_BILLING=true
 VITE_ENABLE_ONBOARDING=true
 VITE_ENABLE_AI_REVIEW=true
 VITE_ENABLE_ANALYTICS=false
 VITE_ENABLE_DEVELOPMENT_NOTICE=true
 ```
+
+`VITE_ENABLE_BETA_WAITLIST=true` exposes the account-bound beta waitlist and
+approval-status flow. Joining creates a waitlist entry; it does not unlock Plus.
+After approval, the backend activates complimentary Plus-level access without
+creating a paid subscription.
+
+The top navigation opens the waitlist dialog. It collects role, experience
+level, and primary goal without asking for the authenticated email again, then
+uses the same dialog for pending and approved status. Older pending memberships
+can add these application details without changing their approval state.
+
+The configured approver account, `rupeshsengar7198@gmail.com`, also sees a
+`Beta approvals` item in the profile menu. The `/beta-approvals` dashboard lists
+pending applications and active grants. Approval and revocation both require
+an explicit confirmation and use protected backend endpoints.
+
+If access is revoked, the waitlist dialog offers `Request access again`. The
+new application returns to pending review and does not restore Plus until it is
+approved again.
 
 `VITE_ENABLE_ANALYTICS=true` enables first-party UI analytics. Events are sent
 to the backend analytics ingestion route and stored in Postgres; do not send

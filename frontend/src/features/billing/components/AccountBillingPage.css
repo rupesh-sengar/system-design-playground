@@ -373,6 +373,11 @@
     color: var(--easy);
 }
 
+.account-status--beta {
+    background: var(--accent-soft);
+    color: var(--accent-deep);
+}
+
 .account-status--free {
     background: var(--surface-muted);
     color: var(--muted-strong);

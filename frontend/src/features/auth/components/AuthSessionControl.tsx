@@ -1,12 +1,15 @@
 import {
+  BadgeCheck,
   BookOpenCheck,
   CircleUserRound,
+  Clock3,
   LogIn,
   LogOut,
+  Sparkles,
   UserPlus,
   X,
 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { frontendConfig } from "@/config/env";
 import { useGetBillingAccountQuery } from "@/features/billing/api/billingApi";
 import { useAppAuth } from "../app-auth";
@@ -15,6 +18,8 @@ import "./auth-session-control.css";
 
 interface AuthSessionControlProps {
   onOpenAccount?: () => void;
+  onOpenBetaApprovals?: () => void;
+  onOpenBetaWaitlist?: () => void;
   onOpenGuide?: () => void;
   showGuestSignupPrompt?: boolean;
 }
@@ -88,14 +93,18 @@ const isEmailVerificationNotice = (message: string | null): boolean => {
   const normalizedMessage = message.toLowerCase();
 
   return (
-    normalizedMessage.includes("verify") ||
-    normalizedMessage.includes("verification") ||
-    normalizedMessage.includes("email")
+    normalizedMessage.includes("verify your email") ||
+    normalizedMessage.includes("email verification") ||
+    normalizedMessage.includes("email is not verified") ||
+    normalizedMessage.includes("email not verified") ||
+    normalizedMessage.includes("unverified email")
   );
 };
 
 export const AuthSessionControl = ({
   onOpenAccount,
+  onOpenBetaApprovals,
+  onOpenBetaWaitlist,
   onOpenGuide,
   showGuestSignupPrompt = false,
 }: AuthSessionControlProps) => {
@@ -124,12 +133,17 @@ export const AuthSessionControl = ({
     setIsGuestSignupPromptDismissed,
   ] = useState(hasDismissedGuestSignupPrompt);
   const rootRef = useRef<HTMLDivElement | null>(null);
+  const profileMenuId = useId();
+  const profileTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const isBetaWaitlistEnabled = frontendConfig.features.betaWaitlist;
+  const arePlanFeaturesEnabled =
+    frontendConfig.features.billing || isBetaWaitlistEnabled;
   const {
     data: billingAccount,
     error: billingError,
     isFetching: isBillingFetching,
   } = useGetBillingAccountQuery(undefined, {
-    skip: !frontendConfig.features.billing || !isApiAuthReady || !isMenuOpen,
+    skip: !arePlanFeaturesEnabled || !isApiAuthReady,
   });
   const displayName = userName ?? userEmail ?? "Signed in";
   const pendingDisplayName = userName ?? userEmail ?? "Pending account";
@@ -137,13 +151,43 @@ export const AuthSessionControl = ({
     () => buildInitials(userName ?? userEmail),
     [userEmail, userName],
   );
-  const accountTypeLabel = !frontendConfig.features.billing
+  const isBetaAccess = billingAccount?.plan.source === "beta";
+  const betaWaitlistStatus = billingAccount?.betaAccess?.status;
+  const isBetaWaitlistPending = betaWaitlistStatus === "pending";
+  const hasPaidPremiumAccess = Boolean(
+    billingAccount?.plan.isPaid && billingAccount.plan.tier !== "free",
+  );
+  const waitlistControlLabel = isBillingFetching
+    ? "Beta access"
+    : billingError
+      ? "Beta status"
+    : isBetaAccess
+      ? "Beta Plus"
+      : isBetaWaitlistPending
+        ? "Waitlist pending"
+        : betaWaitlistStatus === "expired"
+          ? "Beta expired"
+          : betaWaitlistStatus === "revoked"
+            ? "Beta status"
+        : hasPaidPremiumAccess
+          ? "Plan active"
+          : "Join waitlist";
+  const waitlistControlTone = isBetaAccess || hasPaidPremiumAccess
+    ? "active"
+    : isBetaWaitlistPending
+      ? "pending"
+      : "join";
+  const accountTypeLabel = !arePlanFeaturesEnabled
     ? "Account"
     : isBillingFetching
       ? "Loading"
       : billingError
         ? "Unavailable"
-        : formatPlanLabel(billingAccount?.plan.tier ?? "free");
+        : isBetaAccess
+          ? "Beta · Plus"
+          : isBetaWaitlistPending
+            ? "Waitlist pending"
+            : formatPlanLabel(billingAccount?.plan.tier ?? "free");
   const backendStatusTone = getBackendStatusTone(status);
   const backendStatusLabel =
     backendStatusTone === "connected"
@@ -170,7 +214,9 @@ export const AuthSessionControl = ({
       : null;
   const isEmailVerificationPending = isEmailVerificationNotice(authError);
   const shouldShowGuestSignupPrompt =
-    showGuestSignupPrompt && !isGuestSignupPromptDismissed;
+    showGuestSignupPrompt &&
+    !isBetaWaitlistEnabled &&
+    !isGuestSignupPromptDismissed;
 
   const dismissGuestSignupPrompt = (): void => {
     setIsGuestSignupPromptDismissed(true);
@@ -202,6 +248,7 @@ export const AuthSessionControl = ({
     const handleKeyDown = (event: KeyboardEvent): void => {
       if (event.key === "Escape") {
         setIsMenuOpen(false);
+        profileTriggerRef.current?.focus();
       }
     };
 
@@ -228,8 +275,9 @@ export const AuthSessionControl = ({
     return (
       <div ref={rootRef} className="session-nav">
         <button
+          ref={profileTriggerRef}
+          aria-controls={isMenuOpen ? profileMenuId : undefined}
           aria-expanded={isMenuOpen}
-          aria-haspopup="dialog"
           aria-label="Open pending verification menu"
           className="session-nav__trigger"
           title="Email verification pending"
@@ -255,9 +303,10 @@ export const AuthSessionControl = ({
 
         {isMenuOpen ? (
           <div
+            id={profileMenuId}
             className="session-nav__menu"
-            role="dialog"
             aria-label="Pending verification menu"
+            role="group"
           >
             <section className="session-nav__profile-summary">
               <span className="session-nav__profile-avatar">
@@ -326,24 +375,45 @@ export const AuthSessionControl = ({
             type="button"
             onClick={() => {
               dismissGuestSignupPrompt();
+              if (isBetaWaitlistEnabled && onOpenBetaWaitlist) {
+                onOpenBetaWaitlist();
+                return;
+              }
+
               void login({ intent: "signup" });
             }}
           >
-            <UserPlus aria-hidden="true" size={15} strokeWidth={2} />
-            {isLoading ? "Loading..." : "Sign up"}
+            {isBetaWaitlistEnabled ? (
+              <Sparkles aria-hidden="true" size={15} strokeWidth={2} />
+            ) : (
+              <UserPlus aria-hidden="true" size={15} strokeWidth={2} />
+            )}
+            {isLoading
+              ? "Loading..."
+              : isBetaWaitlistEnabled
+                ? "Join waitlist"
+                : "Sign up"}
           </button>
         </div>
 
         {shouldShowGuestSignupPrompt ? (
           <aside
             className="session-nav__signup-popout"
-            aria-label="Signup invitation"
+            aria-label={
+              isBetaWaitlistEnabled
+                ? "Beta waitlist invitation"
+                : "Signup invitation"
+            }
           >
             <span className="session-nav__signup-popout-title">
-              New here?
+              {isBetaWaitlistEnabled ? "Private beta waitlist" : "New here?"}
             </span>
             <button
-              aria-label="Dismiss signup invitation"
+              aria-label={
+                isBetaWaitlistEnabled
+                  ? "Dismiss beta waitlist invitation"
+                  : "Dismiss signup invitation"
+              }
               className="session-nav__signup-popout-close"
               type="button"
               onClick={dismissGuestSignupPrompt}
@@ -351,7 +421,9 @@ export const AuthSessionControl = ({
               <X aria-hidden="true" size={14} strokeWidth={2} />
             </button>
             <span className="session-nav__signup-popout-copy">
-              Create a free account to use AI feedback and start practicing.
+              {isBetaWaitlistEnabled
+                ? "Join the waitlist. Approved members receive complimentary Plus access during the beta."
+                : "Create a free account to use AI feedback and start practicing."}
             </span>
           </aside>
         ) : null}
@@ -361,9 +433,27 @@ export const AuthSessionControl = ({
 
   return (
     <div ref={rootRef} className="session-nav">
+      {isBetaWaitlistEnabled && onOpenBetaWaitlist ? (
+        <button
+          aria-haspopup="dialog"
+          className={`session-nav__waitlist session-nav__waitlist--${waitlistControlTone}`}
+          type="button"
+          onClick={onOpenBetaWaitlist}
+        >
+          {waitlistControlTone === "active" ? (
+            <BadgeCheck aria-hidden="true" size={15} strokeWidth={2} />
+          ) : waitlistControlTone === "pending" ? (
+            <Clock3 aria-hidden="true" size={15} strokeWidth={2} />
+          ) : (
+            <Sparkles aria-hidden="true" size={15} strokeWidth={2} />
+          )}
+          <span>{waitlistControlLabel}</span>
+        </button>
+      ) : null}
       <button
+        ref={profileTriggerRef}
+        aria-controls={isMenuOpen ? profileMenuId : undefined}
         aria-expanded={isMenuOpen}
-        aria-haspopup="dialog"
         aria-label="Open profile menu"
         className="session-nav__trigger"
         title={`${backendStatusLabel}. ${backendStatusDetail}`}
@@ -378,12 +468,27 @@ export const AuthSessionControl = ({
       </button>
 
       {isMenuOpen ? (
-        <div className="session-nav__menu" role="dialog" aria-label="Profile menu">
+        <div
+          id={profileMenuId}
+          className="session-nav__menu"
+          aria-label="Profile menu"
+          role="group"
+        >
           <section className="session-nav__menu-section">
             <span className="session-nav__menu-label">Profile</span>
             <strong>{displayName}</strong>
             {userEmail && userEmail !== displayName ? <span>{userEmail}</span> : null}
-            <span className="session-nav__account-type">{accountTypeLabel}</span>
+            <span
+              className={`session-nav__account-type ${
+                isBetaAccess
+                  ? "session-nav__account-type--beta"
+                  : isBetaWaitlistPending
+                    ? "session-nav__account-type--pending"
+                    : ""
+              }`}
+            >
+              {accountTypeLabel}
+            </span>
           </section>
 
           {authNotice ? (
@@ -401,6 +506,19 @@ export const AuthSessionControl = ({
           <div className="session-nav__menu-divider" />
 
           <div className="session-nav__menu-actions">
+            {onOpenBetaApprovals ? (
+              <button
+                className="session-nav__menu-action"
+                type="button"
+                onClick={() => {
+                  setIsMenuOpen(false);
+                  onOpenBetaApprovals();
+                }}
+              >
+                <BadgeCheck aria-hidden="true" size={16} strokeWidth={2} />
+                Beta approvals
+              </button>
+            ) : null}
             {onOpenAccount ? (
               <button
                 className="session-nav__menu-action"

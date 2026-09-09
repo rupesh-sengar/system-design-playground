@@ -10,6 +10,9 @@ export type AppRoute =
       name: "account";
     }
   | {
+      name: "betaApprovals";
+    }
+  | {
       name: "library";
     }
   | {
@@ -65,6 +68,12 @@ const parseRoute = (path: string): AppRoute => {
     };
   }
 
+  if (routePath === "/beta-approvals") {
+    return {
+      name: "betaApprovals",
+    };
+  }
+
   if (routePath === "/onboarding" || routePath === "/setup") {
     return {
       name: "onboarding",
@@ -98,6 +107,8 @@ export const buildHomeRoute = (): string => "/";
 export const buildLibraryRoute = (): string => "/problems";
 
 export const buildPricingRoute = (): string => "/pricing";
+
+export const buildBetaApprovalsRoute = (): string => "/beta-approvals";
 
 export const buildOnboardingRoute = (): string => "/onboarding";
 
@@ -180,6 +191,10 @@ export const useAppRoute = () => {
     navigateTo(buildPricingRoute());
   };
 
+  const goToBetaApprovals = (): void => {
+    navigateTo(buildBetaApprovalsRoute());
+  };
+
   const goToOnboarding = (): void => {
     navigateTo(buildOnboardingRoute());
   };
@@ -199,6 +214,7 @@ export const useAppRoute = () => {
   return {
     route,
     goToAccount,
+    goToBetaApprovals,
     goToHome,
     goToLibrary,
     goToOnboarding,

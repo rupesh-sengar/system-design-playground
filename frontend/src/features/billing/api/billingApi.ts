@@ -4,6 +4,38 @@ import { getApiErrorDetails, requestJson } from "@/shared/api/http";
 export type PlanTier = "free" | "plus" | "pro";
 export type BillingInterval = "monthly" | "yearly";
 
+export type BetaAccessStatus = "active" | "expired" | "pending" | "revoked";
+export type BetaWaitlistRole =
+  | "engineering_manager"
+  | "other"
+  | "product_manager"
+  | "software_engineer"
+  | "student";
+export type BetaWaitlistExperienceLevel =
+  | "junior"
+  | "learning"
+  | "mid"
+  | "senior"
+  | "staff_plus";
+export type BetaWaitlistPrimaryGoal =
+  | "architecture_practice"
+  | "interview_preparation"
+  | "other"
+  | "skill_development"
+  | "team_training";
+
+export interface BetaAccessSummary {
+  accessExpiresAt: string | null;
+  accessStartsAt: string | null;
+  approvedAt: string | null;
+  experienceLevel: BetaWaitlistExperienceLevel | null;
+  joinedAt: string;
+  primaryGoal: BetaWaitlistPrimaryGoal | null;
+  revokedAt: string | null;
+  role: BetaWaitlistRole | null;
+  status: BetaAccessStatus;
+}
+
 export interface BillingPlanPrice {
   amountMinor: number;
   checkoutAvailable: boolean;
@@ -30,6 +62,7 @@ export interface BillingPlan {
 }
 
 export interface BillingAccount {
+  betaAccess: BetaAccessSummary | null;
   entitlements: {
     advancedReview: boolean;
     aiFeedback: boolean;
@@ -40,7 +73,7 @@ export interface BillingAccount {
   plan: {
     isPaid: boolean;
     monthlyAiQuotaOverride: number | null;
-    source: "admin" | "default" | "subscription";
+    source: "admin" | "beta" | "default" | "subscription";
     tier: PlanTier;
   };
   subscription: {

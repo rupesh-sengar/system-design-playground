@@ -1,0 +1,433 @@
+.beta-waitlist-dialog {
+    position: fixed;
+    inset: 0;
+    z-index: 1450;
+    display: grid;
+    place-items: center;
+    padding: 20px;
+}
+
+.beta-waitlist-dialog__backdrop {
+    position: absolute;
+    inset: 0;
+    background: rgba(20, 18, 14, 0.62);
+    backdrop-filter: blur(5px);
+}
+
+.beta-waitlist-dialog__panel {
+    position: relative;
+    display: grid;
+    gap: 16px;
+    width: min(520px, calc(100vw - 28px));
+    max-height: calc(100dvh - 28px);
+    overflow-y: auto;
+    border: 1px solid var(--border-strong);
+    border-radius: 16px;
+    padding: 24px;
+    background: var(--surface-strong);
+    color: var(--text);
+    box-shadow: 0 28px 90px rgba(20, 18, 14, 0.34);
+}
+
+.beta-waitlist-dialog__header {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 16px;
+    align-items: start;
+}
+
+.beta-waitlist-dialog__close,
+.beta-waitlist-dialog__state-icon {
+    display: inline-grid;
+    place-items: center;
+    border: 1px solid var(--border);
+}
+
+.beta-waitlist-dialog__heading {
+    display: grid;
+    gap: 5px;
+    min-width: 0;
+}
+
+.beta-waitlist-dialog__heading h2,
+.beta-waitlist-dialog__heading p,
+.beta-waitlist-dialog__state h3,
+.beta-waitlist-dialog__state p,
+.beta-waitlist-dialog__application-note,
+.beta-waitlist-dialog__privacy-note {
+    margin: 0;
+}
+
+.beta-waitlist-dialog__heading h2 {
+    border-radius: 4px;
+    color: var(--text);
+    font-size: 1.46rem;
+    font-weight: 820;
+    letter-spacing: -0.025em;
+    line-height: 1.12;
+    outline: none;
+}
+
+.beta-waitlist-dialog__heading h2:focus-visible {
+    box-shadow: 0 0 0 3px var(--focus);
+}
+
+.beta-waitlist-dialog__heading > p:not(.eyebrow) {
+    max-width: 48ch;
+    color: var(--muted);
+    font-size: 0.88rem;
+    line-height: 1.48;
+}
+
+.beta-waitlist-dialog__close {
+    width: 38px;
+    height: 38px;
+    border-radius: 10px;
+    background: var(--surface-soft);
+    color: var(--muted);
+    transition:
+        border-color var(--motion-fast) ease,
+        color var(--motion-fast) ease,
+        box-shadow var(--motion-fast) ease,
+        transform var(--motion-fast) var(--motion-ease);
+}
+
+.beta-waitlist-dialog__close:hover,
+.beta-waitlist-dialog__close:focus-visible {
+    border-color: var(--border-strong);
+    color: var(--text);
+    outline: none;
+    box-shadow: 0 0 0 3px var(--focus);
+    transform: translateY(-1px);
+}
+
+.beta-waitlist-dialog__close:disabled {
+    cursor: wait;
+    opacity: 0.58;
+}
+
+.beta-waitlist-dialog__content {
+    display: grid;
+    gap: 12px;
+    min-width: 0;
+}
+
+.beta-waitlist-dialog__refresh-warning {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 8px;
+    align-items: center;
+    border: 1px solid color-mix(in srgb, var(--accent-warm) 28%, var(--border));
+    border-radius: 10px;
+    padding: 9px 10px;
+    background: var(--warning-surface);
+    color: var(--muted-strong);
+    font-size: 0.78rem;
+    font-weight: 650;
+    line-height: 1.4;
+}
+
+.beta-waitlist-dialog__refresh-warning > svg {
+    color: var(--accent-warm);
+}
+
+.beta-waitlist-dialog__inline-retry {
+    border: 0;
+    padding: 4px 2px;
+    background: transparent;
+    color: var(--accent-deep);
+    font: inherit;
+    font-weight: 800;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+
+.beta-waitlist-dialog__inline-retry:disabled {
+    cursor: wait;
+    opacity: 0.6;
+}
+
+.beta-waitlist-dialog__form,
+.beta-waitlist-dialog__state {
+    display: grid;
+    gap: 12px;
+}
+
+.beta-waitlist-dialog__state-icon {
+    width: 38px;
+    height: 38px;
+    border-radius: 10px;
+    background: var(--accent-soft);
+    color: var(--accent-deep);
+}
+
+.beta-waitlist-dialog__state > .beta-waitlist-dialog__state-icon {
+    width: 44px;
+    height: 44px;
+}
+
+.beta-waitlist-dialog__state-icon--pending {
+    border-color: color-mix(in srgb, var(--accent-warm) 28%, var(--border));
+    background: var(--warning-surface);
+    color: var(--accent-warm);
+}
+
+.beta-waitlist-dialog__state-icon--success {
+    border-color: color-mix(in srgb, var(--easy) 28%, var(--border));
+    background: var(--success-surface);
+    color: var(--easy);
+}
+
+.beta-waitlist-dialog__state-icon--warning {
+    border-color: color-mix(in srgb, var(--hard) 22%, var(--border));
+    background: var(--danger-surface);
+    color: var(--hard);
+}
+
+.beta-waitlist-dialog__state-icon--muted {
+    background: var(--surface-muted);
+    color: var(--muted);
+}
+
+.beta-waitlist-dialog__state h3 {
+    color: var(--text);
+    font-size: 1.28rem;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    line-height: 1.15;
+}
+
+.beta-waitlist-dialog__state > p:not(.eyebrow):not(.beta-waitlist-dialog__error),
+.beta-waitlist-dialog__application-note,
+.beta-waitlist-dialog__loading p {
+    color: var(--muted);
+    font-size: 0.9rem;
+    line-height: 1.55;
+}
+
+.beta-waitlist-dialog__identity {
+    display: flex;
+    gap: 8px;
+    align-items: flex-start;
+    border: 1px solid color-mix(in srgb, var(--accent) 18%, var(--border));
+    border-radius: 10px;
+    padding: 10px 11px;
+    background: var(--accent-soft);
+    color: var(--muted-strong);
+    font-size: 0.8rem;
+    line-height: 1.4;
+}
+
+.beta-waitlist-dialog__identity svg {
+    flex: 0 0 auto;
+    margin-top: 1px;
+    color: var(--accent-deep);
+}
+
+.beta-waitlist-dialog__identity strong {
+    color: var(--text);
+    overflow-wrap: anywhere;
+}
+
+.beta-waitlist-dialog__field-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+}
+
+.beta-waitlist-dialog__field {
+    display: grid;
+    gap: 7px;
+    min-width: 0;
+}
+
+.beta-waitlist-dialog__field > span {
+    color: var(--text);
+    font-size: 0.77rem;
+    font-weight: 790;
+}
+
+.beta-waitlist-dialog__field select {
+    width: 100%;
+    min-height: 44px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 0 36px 0 11px;
+    background: var(--surface);
+    color: var(--text);
+    font: inherit;
+    font-size: 0.88rem;
+    outline: none;
+    transition:
+        border-color var(--motion-fast) ease,
+        background-color var(--motion-fast) ease,
+        box-shadow var(--motion-fast) ease;
+}
+
+.beta-waitlist-dialog__field select:focus {
+    border-color: var(--accent);
+    background: var(--surface-strong);
+    box-shadow: 0 0 0 3px var(--focus);
+}
+
+.beta-waitlist-dialog__field select[aria-invalid="true"] {
+    border-color: color-mix(in srgb, var(--hard) 52%, var(--border));
+}
+
+.beta-waitlist-dialog__error {
+    display: flex;
+    gap: 8px;
+    align-items: flex-start;
+    border: 1px solid color-mix(in srgb, var(--hard) 26%, var(--border));
+    border-radius: 10px;
+    padding: 10px 11px;
+    background: var(--danger-surface);
+    color: var(--hard);
+    font-size: 0.82rem;
+    font-weight: 680;
+    line-height: 1.42;
+}
+
+.beta-waitlist-dialog__error svg {
+    flex: 0 0 auto;
+    margin-top: 1px;
+}
+
+.beta-waitlist-dialog__actions {
+    display: grid;
+    gap: 8px;
+    margin-top: 2px;
+}
+
+.beta-waitlist-dialog__actions--split {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.beta-waitlist-dialog__primary-action,
+.beta-waitlist-dialog__secondary-action {
+    display: inline-flex;
+    width: 100%;
+    min-height: 44px;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    border-radius: 10px;
+    text-align: center;
+}
+
+.beta-waitlist-dialog__privacy-note strong {
+    color: var(--text);
+}
+
+.beta-waitlist-dialog__primary-action:disabled,
+.beta-waitlist-dialog__secondary-action:disabled {
+    cursor: wait;
+    opacity: 0.62;
+}
+
+.beta-waitlist-dialog__privacy-note {
+    color: var(--muted);
+    font-size: 0.74rem;
+    font-weight: 560;
+    line-height: 1.46;
+    text-align: left;
+}
+
+.beta-waitlist-dialog__details {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+    margin: 0;
+}
+
+.beta-waitlist-dialog__details > div {
+    display: grid;
+    gap: 4px;
+    min-width: 0;
+    border: 1px solid var(--border-soft);
+    border-radius: 10px;
+    padding: 10px;
+    background: var(--surface-soft);
+}
+
+.beta-waitlist-dialog__details dt {
+    color: var(--muted);
+    font-size: 0.66rem;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+
+.beta-waitlist-dialog__details dd {
+    margin: 0;
+    color: var(--text);
+    font-size: 0.78rem;
+    font-weight: 730;
+    line-height: 1.35;
+}
+
+.beta-waitlist-dialog__loading {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 13px;
+    align-items: center;
+    min-height: 128px;
+}
+
+.beta-waitlist-dialog__loading h3 {
+    margin: 0 0 5px;
+    color: var(--text);
+    font-size: 1.12rem;
+}
+
+.beta-waitlist-dialog__spinner {
+    animation: beta-waitlist-spin 850ms linear infinite;
+}
+
+@keyframes beta-waitlist-spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+:root[data-theme="dark"] .beta-waitlist-dialog__backdrop {
+    background: rgba(0, 0, 0, 0.76);
+}
+
+:root[data-theme="dark"] .beta-waitlist-dialog__panel {
+    box-shadow: 0 28px 90px rgba(0, 0, 0, 0.58);
+}
+
+@media (max-width: 620px) {
+    .beta-waitlist-dialog {
+        align-items: end;
+        padding: 0;
+    }
+
+    .beta-waitlist-dialog__panel {
+        width: 100%;
+        max-height: min(92dvh, 760px);
+        gap: 15px;
+        border-right: 0;
+        border-bottom: 0;
+        border-left: 0;
+        border-radius: 20px 20px 0 0;
+        padding: 18px 16px max(18px, env(safe-area-inset-bottom));
+    }
+
+    .beta-waitlist-dialog__heading h2 {
+        font-size: 1.34rem;
+    }
+
+    .beta-waitlist-dialog__field-grid,
+    .beta-waitlist-dialog__details,
+    .beta-waitlist-dialog__actions--split {
+        grid-template-columns: 1fr;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .beta-waitlist-dialog__spinner {
+        animation-duration: 1.8s;
+    }
+}

@@ -7,6 +7,8 @@ export const baseApi = createApi({
     baseUrl: getApiBaseUrl(),
   }),
   tagTypes: [
+    "BetaAccess",
+    "BetaApplications",
     "BillingAccount",
     "BillingPlans",
     "OnboardingProfile",

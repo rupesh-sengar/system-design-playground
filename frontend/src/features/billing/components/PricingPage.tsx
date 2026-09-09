@@ -1,4 +1,4 @@
-import { ArrowRight, Check, Minus } from "lucide-react";
+import { ArrowRight, Check, Minus, Sparkles } from "lucide-react";
 import { useMemo, useState } from "react";
 import { buildPricingRoute } from "@/app/router";
 import { useAppAuth } from "@/features/auth/app-auth";
@@ -289,6 +289,7 @@ export const PricingPage = ({ onOpenAccount }: PricingPageProps) => {
     useVerifyRazorpaySubscriptionMutation();
   const activePlanTier =
     billingAccount?.plan.tier ?? (isAuthenticated ? "free" : null);
+  const isBetaAccess = billingAccount?.plan.source === "beta";
   const currentPlanTier: PlanTier =
     activePlanTier === "plus" || activePlanTier === "pro"
       ? activePlanTier
@@ -357,7 +358,9 @@ export const PricingPage = ({ onOpenAccount }: PricingPageProps) => {
     : null;
   const selectedMonthlyPrice = findPlanPrice(selectedUpgradePlan, "monthly");
   const selectedYearlyPrice = findPlanPrice(selectedUpgradePlan, "yearly");
-  const currentPlanLabel = plansByTier.get(currentPlanTier)?.label ?? "Free";
+  const currentPlanLabel = isBetaAccess
+    ? "Beta Plus"
+    : (plansByTier.get(currentPlanTier)?.label ?? "Free");
 
   const selectPlanColumn = (tier: PlanTier): void => {
     trackEvent("plan_selected", {
@@ -485,6 +488,23 @@ export const PricingPage = ({ onOpenAccount }: PricingPageProps) => {
         className="pricing-comparison"
       >
         <div className="pricing-comparison__head">
+          {isBetaAccess ? (
+            <div className="pricing-comparison__beta-access" role="status">
+              <span className="pricing-comparison__beta-icon">
+                <Sparkles aria-hidden="true" size={18} strokeWidth={2} />
+              </span>
+              <div>
+                <span>Approved beta access</span>
+                <strong>Beta Plus is active</strong>
+                <p>
+                  Your approved access includes the full Plus experience at no
+                  charge. It is not a paid subscription; Pro remains available
+                  if you want to upgrade.
+                </p>
+              </div>
+            </div>
+          ) : null}
+
           {monthlyAiUsage ? (
             <div className="pricing-comparison__usage" aria-live="polite">
               <div className="pricing-comparison__usage-topline">
@@ -590,11 +610,17 @@ export const PricingPage = ({ onOpenAccount }: PricingPageProps) => {
                         >
                           <span className="pricing-comparison__plan">
                             <strong>{plan.label}</strong>
-                            <span>{formatPrimaryPlanPrice(plan)}</span>
+                            <span>
+                              {isBetaAccess && plan.tier === "plus"
+                                ? "Included with beta access"
+                                : formatPrimaryPlanPrice(plan)}
+                            </span>
                           </span>
                           {isCurrentPlan ? (
                             <span className="pricing-comparison__current-badge">
-                              Current
+                              {isBetaAccess && plan.tier === "plus"
+                                ? "Beta active"
+                                : "Current"}
                             </span>
                           ) : null}
                         </button>

@@ -20,10 +20,15 @@ Express + TypeScript backend for the System Design Platform. The AI stack uses D
 - `POST /v1/billing/verify-subscription`
 - `POST /v1/billing/customer-portal`
 - `POST /v1/billing/webhook`
+- `GET /v1/beta/waitlist/me`
+- `POST /v1/beta/waitlist`
+- `GET /v1/beta/waitlist/applications`
+- `POST /v1/beta/waitlist/:userId/approve`
+- `POST /v1/beta/waitlist/:userId/revoke`
 - `GET /v1/onboarding/me`
 - `PUT /v1/onboarding/me`
 
-`/v1/ai/*`, `/v1/persistence/*`, `/v1/editorials/*`, `/v1/billing/*`, and `/v1/onboarding/*` expect a valid Auth0 bearer token when `AUTH0_DOMAIN` and `AUTH0_AUDIENCE` are configured. `POST /v1/billing/webhook` uses Razorpay webhook signature verification instead of Auth0. Editorial reads require `read:all` or `commitly:readall`; editorial writes require `create:all` or `commitly:writeall`.
+`/v1/ai/*`, `/v1/persistence/*`, `/v1/editorials/*`, `/v1/billing/*`, `/v1/beta/*`, and `/v1/onboarding/*` expect a valid Auth0 bearer token when `AUTH0_DOMAIN` and `AUTH0_AUDIENCE` are configured. `POST /v1/billing/webhook` uses Razorpay webhook signature verification instead of Auth0. Editorial reads require `read:all` or `commitly:readall`; editorial writes require `create:all` or `commitly:writeall`. Beta approvals accept those write permissions or an exact email in `BETA_WAITLIST_APPROVER_EMAILS`; the access token must expose the email claim (plain or namespaced).
 
 ## Run locally
 
@@ -81,6 +86,11 @@ Postgres migrations live in `db/migrations`.
 `005_billing_onboarding.sql` creates onboarding profiles, Razorpay customer/subscription records, and monthly usage events.
 `006_razorpay_billing_rename.sql` renames the early billing columns if the previous billing migration was already applied locally.
 `007_plus_pro_plan_tiers.sql` converts the paid plan enum to Plus and Pro.
+`017_beta_waitlist.sql` stores pending, user-bound beta waitlist memberships and optional approved Plus access expiration without creating billing subscriptions.
+`018_beta_waitlist_manual_approval.sql` upgrades early beta memberships to the manual-approval lifecycle and returns previously auto-approved entries to pending.
+`019_beta_waitlist_application_details.sql` stores the role, experience level, and primary goal submitted with a waitlist application.
+`020_beta_waitlist_revocation_audit.sql` records the administrator who revoked beta access.
+`021_beta_waitlist_rerequest_history.sql` archives revoked access cycles before a user submits a new pending request.
 
 Apply them with:
 
@@ -93,6 +103,11 @@ psql "$DATABASE_URL" -f db/migrations/004_stage_editorials.sql
 psql "$DATABASE_URL" -f db/migrations/005_billing_onboarding.sql
 psql "$DATABASE_URL" -f db/migrations/006_razorpay_billing_rename.sql
 psql "$DATABASE_URL" -f db/migrations/007_plus_pro_plan_tiers.sql
+psql "$DATABASE_URL" -f db/migrations/017_beta_waitlist.sql
+psql "$DATABASE_URL" -f db/migrations/018_beta_waitlist_manual_approval.sql
+psql "$DATABASE_URL" -f db/migrations/019_beta_waitlist_application_details.sql
+psql "$DATABASE_URL" -f db/migrations/020_beta_waitlist_revocation_audit.sql
+psql "$DATABASE_URL" -f db/migrations/021_beta_waitlist_rerequest_history.sql
 ```
 
 ## Billing and entitlements
@@ -115,7 +130,36 @@ MONTHLY_AI_PRO_QUOTA=600
 
 `POST /v1/billing/checkout-session` creates a Razorpay subscription and returns Checkout options. The frontend opens Razorpay Checkout, then sends `razorpay_payment_id`, `razorpay_subscription_id`, and `razorpay_signature` to `POST /v1/billing/verify-subscription`. Subscription state is also synced from Razorpay webhooks.
 
-AI hints and validations are quota-gated through `/v1/ai/*`. Free users use the free monthly quota; authenticated or active Plus and Pro subscriptions use their configured quota.
+AI hints and validations are quota-gated through `/v1/ai/*`. Free users use the free monthly quota; effective Plus and Pro access uses the configured quota for that tier.
+
+## Beta waitlist access
+
+Authenticated users can join through `POST /v1/beta/waitlist` and inspect their membership through `GET /v1/beta/waitlist/me`. The join body requires `role`, `experienceLevel`, and `primaryGoal`:
+
+```json
+{
+  "role": "software_engineer",
+  "experienceLevel": "mid",
+  "primaryGoal": "interview_preparation"
+}
+```
+
+Supported roles are `software_engineer`, `engineering_manager`, `student`, `product_manager`, and `other`. Supported experience levels are `learning`, `junior`, `mid`, `senior`, and `staff_plus`. Supported goals are `interview_preparation`, `skill_development`, `architecture_practice`, `team_training`, and `other`.
+
+Joining is idempotent, binds the membership to the authenticated app user, and creates a stable pending membership without granting Plus access. A repeat submission updates application details while the membership remains pending. After revocation, a new submission archives the previous access cycle and creates a fresh pending request; it never auto-approves or extends access.
+
+Both endpoints return `{ data: { account, membership } }`. `membership` is `null` before joining; otherwise it includes `role`, `experienceLevel`, `primaryGoal`, approval, join, and access timestamps plus a `pending`, `active`, `expired`, or `revoked` status. Application details can be `null` for memberships created before migration 019. Access timestamps are `null` while pending.
+
+An authenticated administrator with `create:all`, `commitly:writeall`, or an email in `BETA_WAITLIST_APPROVER_EMAILS` can list pending applications and active grants through `GET /v1/beta/waitlist/applications`, approve an existing membership through `POST /v1/beta/waitlist/:userId/approve`, and revoke an approved grant through `POST /v1/beta/waitlist/:userId/revoke`. Approval and revocation record the acting administrator internally. Both operations are idempotent; approval starts access once and never extends an existing grant. Active beta accounts report an effective `plus` tier with `source: "beta"` and `isPaid: false`.
+
+```bash
+BETA_WAITLIST_ENABLED=true
+BETA_WAITLIST_APPROVER_EMAILS=rupeshsengar7198@gmail.com
+# Optional. Access begins at approval; leave unset for the beta duration.
+BETA_PLUS_ACCESS_DAYS=30
+```
+
+Joining never approves or extends a membership. Repeated approval leaves active or expired grants unchanged, while revoked grants cannot be approved directly. The user must submit a new pending request first. Revocation immediately removes beta-derived entitlements but does not affect a separate paid subscription or admin override. Effective access is resolved in this order: an admin plan override, an active paid subscription, an approved active beta membership, then the default billing account.
 
 ## AI provider
 

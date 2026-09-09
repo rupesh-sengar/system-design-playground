@@ -69,6 +69,34 @@ Postgres migrations live in `db/migrations`.
 - keeps anonymous/session IDs separate from app users for the initial beta slice
 - indexes event name, session, and route path for funnel/debugging queries
 
+`017_beta_waitlist.sql` adds beta membership and temporary access storage:
+
+- binds each waitlist membership to one authenticated app user
+- stores pending memberships plus approval, optional access expiration, and revocation timestamps
+- keeps beta grants separate from billing accounts and Razorpay subscriptions
+
+`018_beta_waitlist_manual_approval.sql` safely upgrades an already-applied beta waitlist migration:
+
+- makes access start nullable until approval
+- records approval time and approving app user for audit
+- moves memberships created by the early auto-approval flow back to pending
+
+`019_beta_waitlist_application_details.sql` adds constrained waitlist application details:
+
+- stores role, experience level, and primary goal on the membership
+- permits existing memberships to keep all three fields empty
+- requires submitted detail sets to use supported values
+
+`020_beta_waitlist_revocation_audit.sql` adds revocation audit ownership:
+
+- records the administrator who revoked an approved beta grant
+- preserves compatibility with memberships revoked before the audit field existed
+
+`021_beta_waitlist_rerequest_history.sql` enables safe re-application:
+
+- archives the previous approved and revoked membership cycle
+- lets a revoked user submit a fresh pending application without losing audit history
+
 To apply the schema with `psql`:
 
 ```bash
@@ -84,9 +112,14 @@ psql "$DATABASE_URL" -f db/migrations/010_user_billing_account_summary.sql
 psql "$DATABASE_URL" -f db/migrations/011_user_billing_accounts.sql
 psql "$DATABASE_URL" -f db/migrations/013_stage_editorial_diagrams.sql
 psql "$DATABASE_URL" -f db/migrations/016_analytics_events.sql
+psql "$DATABASE_URL" -f db/migrations/017_beta_waitlist.sql
+psql "$DATABASE_URL" -f db/migrations/018_beta_waitlist_manual_approval.sql
+psql "$DATABASE_URL" -f db/migrations/019_beta_waitlist_application_details.sql
+psql "$DATABASE_URL" -f db/migrations/020_beta_waitlist_revocation_audit.sql
+psql "$DATABASE_URL" -f db/migrations/021_beta_waitlist_rerequest_history.sql
 ```
 
-The backend now upserts `app_users`, `user_problem_progress`, and `practice_sessions` from authenticated API calls under `/v1/persistence/*`. Billing and onboarding tables are written by `/v1/billing/*`, `/v1/onboarding/*`, and Razorpay webhooks. Frontend analytics events are written by `/v1/analytics/events`.
+The backend now upserts `app_users`, `user_problem_progress`, and `practice_sessions` from authenticated API calls under `/v1/persistence/*`. Billing, onboarding, and beta membership tables are written by `/v1/billing/*`, `/v1/onboarding/*`, `/v1/beta/*`, and Razorpay webhooks. Frontend analytics events are written by `/v1/analytics/events`.
 
 To seed protected stage editorials for every catalog problem:
 

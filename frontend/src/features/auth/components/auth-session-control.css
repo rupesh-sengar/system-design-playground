@@ -18,6 +18,7 @@
 
 .session-nav__trigger,
 .session-nav__signin,
+.session-nav__waitlist,
 .session-nav__menu-action {
     border: 1px solid rgba(41, 58, 61, 0.08);
     transition:
@@ -42,12 +43,14 @@
 
 .session-nav__trigger:hover,
 .session-nav__signin:hover,
+.session-nav__waitlist:hover,
 .session-nav__menu-action:hover {
     transform: translateY(-1px);
 }
 
 .session-nav__trigger:focus-visible,
 .session-nav__signin:focus-visible,
+.session-nav__waitlist:focus-visible,
 .session-nav__menu-action:focus-visible {
     outline: 2px solid rgba(15, 122, 115, 0.28);
     outline-offset: 2px;
@@ -164,6 +167,48 @@
 .session-nav__signin:disabled {
     cursor: wait;
     opacity: 0.68;
+}
+
+.session-nav__waitlist {
+    display: inline-flex;
+    min-height: 40px;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    border-radius: 999px;
+    padding: 9px 13px;
+    background: var(--accent);
+    color: var(--page);
+    font-size: 0.82rem;
+    font-weight: 790;
+    line-height: 1;
+    white-space: nowrap;
+    box-shadow: 0 10px 24px color-mix(in srgb, var(--accent) 22%, transparent);
+}
+
+.session-nav__waitlist--pending {
+    border-color: color-mix(in srgb, var(--accent-warm) 44%, var(--border));
+    background: var(--warning-surface);
+    color: var(--accent-warm);
+    box-shadow: 0 10px 24px color-mix(in srgb, var(--accent-warm) 14%, transparent);
+}
+
+.session-nav__waitlist--active {
+    border-color: color-mix(in srgb, var(--easy) 38%, var(--border));
+    background: var(--success-surface);
+    color: var(--easy);
+    box-shadow: 0 10px 24px color-mix(in srgb, var(--easy) 13%, transparent);
+}
+
+.session-nav__waitlist:hover,
+.session-nav__waitlist:focus-visible {
+    border-color: var(--text);
+    background: var(--text);
+    color: var(--page);
+}
+
+.session-nav__waitlist svg {
+    flex: 0 0 auto;
 }
 
 .session-nav__signup-popout {
@@ -326,6 +371,16 @@
     text-transform: uppercase;
 }
 
+.session-nav__menu-section .session-nav__account-type--beta {
+    background: var(--accent-soft);
+    color: var(--accent-deep);
+}
+
+.session-nav__menu-section .session-nav__account-type--pending {
+    background: var(--warning-surface);
+    color: var(--medium);
+}
+
 .session-nav__menu-label {
     color: var(--muted);
     font-size: 0.72rem;
@@ -462,6 +517,18 @@
     color: var(--page);
 }
 
+:root[data-theme="dark"] .session-nav__waitlist--pending {
+    border-color: rgba(243, 200, 116, 0.28);
+    background: rgba(74, 53, 20, 0.72);
+    color: #f3c874;
+}
+
+:root[data-theme="dark"] .session-nav__waitlist--active {
+    border-color: rgba(115, 218, 167, 0.24);
+    background: rgba(24, 69, 52, 0.72);
+    color: #73daa7;
+}
+
 :root[data-theme="dark"] .session-nav__signin.session-nav__signin--signup:hover,
 :root[data-theme="dark"] .session-nav__signin.session-nav__signin--signup:focus-visible {
     border-color: #e8e8e8;
@@ -518,6 +585,20 @@
     color: #8fe0b2;
 }
 
+:root[data-theme="dark"]
+    .session-nav__menu-section
+    .session-nav__account-type--beta {
+    background: color-mix(in srgb, var(--accent) 18%, var(--surface));
+    color: var(--accent-deep);
+}
+
+:root[data-theme="dark"]
+    .session-nav__menu-section
+    .session-nav__account-type--pending {
+    background: rgba(54, 40, 20, 0.82);
+    color: #f3c874;
+}
+
 :root[data-theme="dark"] .session-nav__menu-divider {
     background: rgba(143, 170, 176, 0.14);
 }
@@ -553,6 +634,11 @@
         min-height: 42px;
         padding: 9px 12px;
         white-space: nowrap;
+    }
+
+    .session-nav__waitlist {
+        min-height: 42px;
+        padding: 9px 12px;
     }
 
     .session-nav__signup-popout {

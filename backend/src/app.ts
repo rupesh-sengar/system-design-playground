@@ -25,6 +25,8 @@ import {
 import { AnalyticsEventRepository } from "./modules/analytics/analytics.repository.js";
 import { createAnalyticsRouter } from "./modules/analytics/analytics.routes.js";
 import { createAiRouter } from "./modules/ai/ai.routes.js";
+import { BetaWaitlistRepository } from "./modules/beta/beta.repository.js";
+import { createBetaRouter } from "./modules/beta/beta.routes.js";
 import { StageEditorialRepository } from "./modules/editorials/editorials.repository.js";
 import { createEditorialsRouter } from "./modules/editorials/editorials.routes.js";
 import { IssueReportRepository } from "./modules/issue-reports/issue-report.repository.js";
@@ -71,6 +73,7 @@ export const buildApp = (
   const llmProvider = createLlmProvider(config);
   const appUserRepository = new AppUserRepository(database);
   const analyticsEventRepository = new AnalyticsEventRepository(database);
+  const betaWaitlistRepository = new BetaWaitlistRepository(database);
   const billingAccountRepository = new BillingAccountRepository(database);
   const billingCustomerRepository = new BillingCustomerRepository(database);
   const onboardingProfileRepository = new OnboardingProfileRepository(database);
@@ -86,6 +89,7 @@ export const buildApp = (
   const billingAccessService = new BillingAccessService(
     config,
     billingAccountRepository,
+    betaWaitlistRepository,
     userSubscriptionRepository,
     usageEventRepository,
   );
@@ -163,6 +167,19 @@ export const buildApp = (
       razorpayClient,
       razorpayWebhookService,
       userSubscriptionRepository,
+    }),
+  );
+  app.use(
+    "/v1/beta",
+    ...createAuth0JwtMiddleware(config),
+    createCurrentAppUserMiddleware({
+      appUserRepository,
+      billingAccountRepository,
+    }),
+    createBetaRouter({
+      betaWaitlistRepository,
+      billingAccessService,
+      config,
     }),
   );
   app.use(

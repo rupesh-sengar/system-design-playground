@@ -22,6 +22,7 @@ import {
   useState,
 } from "react";
 import { buildAccountRoute } from "@/app/router";
+import { frontendConfig } from "@/config/env";
 import { useAppAuth } from "@/features/auth/app-auth";
 import {
   useGetOnboardingProfileQuery,
@@ -527,6 +528,9 @@ export const AccountBillingPage = ({
     userPicture,
   } = useAppAuth();
   const toast = useToast();
+  const isBetaWaitlistEnabled = frontendConfig.features.betaWaitlist;
+  const arePlanFeaturesEnabled =
+    isBillingEnabled || isBetaWaitlistEnabled;
   const [activeSectionId, setActiveSectionId] =
     useState<AccountSectionId>("general");
   const [targetRole, setTargetRole] = useState(roleOptions[0]);
@@ -541,8 +545,11 @@ export const AccountBillingPage = ({
     error: billingError,
     isFetching,
   } = useGetBillingAccountQuery(undefined, {
-    skip: !isBillingEnabled || !isApiAuthReady,
+    skip: !arePlanFeaturesEnabled || !isApiAuthReady,
   });
+  const isBetaAccess = billingAccount?.plan.source === "beta";
+  const isBetaWaitlistPending =
+    billingAccount?.betaAccess?.status === "pending";
   const {
     data: onboardingProfile,
     error: onboardingProfileError,
@@ -552,18 +559,39 @@ export const AccountBillingPage = ({
   });
   const [updateOnboardingProfile, updateOnboardingProfileState] =
     useUpdateOnboardingProfileMutation();
-  const availableNavigation = useMemo(
-    () =>
-      isBillingEnabled
-        ? accountNavigation
-        : accountNavigation.filter(
-            (item) =>
-              item.id !== "billing" &&
-              item.id !== "usage" &&
-              item.id !== "subscription",
-          ),
-    [isBillingEnabled],
-  );
+  const availableNavigation = useMemo(() => {
+    const visibleNavigation = arePlanFeaturesEnabled
+      ? accountNavigation
+      : accountNavigation.filter(
+          (item) =>
+            item.id !== "billing" &&
+            item.id !== "usage" &&
+            item.id !== "subscription",
+        );
+
+    if (!isBetaAccess && !isBetaWaitlistPending) {
+      return visibleNavigation;
+    }
+
+    return visibleNavigation
+      .filter(
+        (item) => !(isBetaWaitlistPending && item.id === "subscription"),
+      )
+      .map((item) => {
+        if (item.id === "billing") {
+          return {
+            ...item,
+            label: isBetaWaitlistPending ? "Beta waitlist" : "Access",
+          };
+        }
+
+        if (item.id === "subscription") {
+          return { ...item, label: "Beta access" };
+        }
+
+        return item;
+      });
+  }, [arePlanFeaturesEnabled, isBetaAccess, isBetaWaitlistPending]);
   const usage = billingAccount?.usage.monthlyAi;
   const usagePercent = useMemo(() => {
     if (!usage || usage.limit === 0) {
@@ -572,7 +600,7 @@ export const AccountBillingPage = ({
 
     return Math.min(100, Math.round((usage.used / usage.limit) * 100));
   }, [usage]);
-  const billingErrorMessage = isBillingEnabled && billingError
+  const billingErrorMessage = arePlanFeaturesEnabled && billingError
     ? getApiErrorMessage(billingError, "Unable to load billing account.")
     : null;
   const onboardingProfileErrorMessage = onboardingProfileError
@@ -588,25 +616,42 @@ export const AccountBillingPage = ({
       )
     : null;
   const displayName = userName ?? userEmail ?? "Signed in";
-  const planLabel = billingAccount
-    ? formatValueLabel(billingAccount.plan.tier)
-    : isFetching
-      ? "Loading"
-      : "Unavailable";
-  const planStateLabel = billingAccount?.plan.isPaid ? "Paid" : "Free";
-  const planSourceLabel = billingAccount
-    ? formatValueLabel(billingAccount.plan.source)
-    : isFetching
-      ? "Loading"
-      : "Unavailable";
-  const subscription = billingAccount?.subscription;
-  const subscriptionStatusLabel = subscription?.status
-    ? formatValueLabel(subscription.status)
+  const betaAccess = billingAccount?.betaAccess ?? null;
+  const planLabel = isBetaWaitlistPending
+    ? "Starter access"
     : billingAccount
-      ? "Free"
+      ? formatValueLabel(billingAccount.plan.tier)
       : isFetching
         ? "Loading"
         : "Unavailable";
+  const planStateLabel = isBetaWaitlistPending
+    ? "Waitlist pending"
+    : isBetaAccess
+      ? "Beta Plus active"
+      : billingAccount?.plan.isPaid
+        ? "Paid"
+        : "Free";
+  const planSourceLabel = isBetaWaitlistPending
+    ? "Awaiting approval"
+    : isBetaAccess
+      ? "Approved beta"
+      : billingAccount
+        ? formatValueLabel(billingAccount.plan.source)
+        : isFetching
+          ? "Loading"
+          : "Unavailable";
+  const subscription = billingAccount?.subscription;
+  const subscriptionStatusLabel = isBetaWaitlistPending
+    ? "Approval pending"
+    : isBetaAccess
+      ? "No paid subscription"
+      : subscription?.status
+        ? formatValueLabel(subscription.status)
+        : billingAccount
+          ? "Free"
+          : isFetching
+            ? "Loading"
+            : "Unavailable";
   const activeNavigationItem =
     availableNavigation.find((item) => item.id === activeSectionId) ??
     availableNavigation[0];
@@ -714,6 +759,8 @@ export const AccountBillingPage = ({
       "Sign in required",
       isBillingEnabled
         ? "Sign in to view account settings, plan state, usage, subscription period, and billing controls."
+        : isBetaWaitlistEnabled
+          ? "Sign in to view account settings, beta waitlist status, usage, and saved work."
         : "Sign in to view account settings, profile details, and setup preferences.",
       <button
         className="account-button account-button--primary"
@@ -744,6 +791,8 @@ export const AccountBillingPage = ({
           detail={
             isBillingEnabled
               ? "Used for billing, saved work, and account recovery."
+              : isBetaWaitlistEnabled
+                ? "Used for beta waitlist status, approved access, saved work, and account recovery."
               : "Used for saved work and account recovery."
           }
           icon={<UserRound aria-hidden="true" size={18} strokeWidth={2} />}
@@ -907,32 +956,56 @@ export const AccountBillingPage = ({
 
   const renderBillingSection = () => (
     <section className="account-content-section">
-      <h3>Billing</h3>
+      <h3>
+        {isBetaWaitlistPending
+          ? "Beta waitlist"
+          : isBetaAccess
+            ? "Beta Plus"
+            : "Billing"}
+      </h3>
       <AccountRow
         action={
-          <button
-            className="account-button account-button--primary"
-            disabled={isFetching}
-            type="button"
-            onClick={onOpenPricing}
-          >
-            Change plan
-            <ArrowRight aria-hidden="true" size={15} strokeWidth={2} />
-          </button>
+          isBillingEnabled ? (
+            <button
+              className="account-button account-button--primary"
+              disabled={isFetching}
+              type="button"
+              onClick={onOpenPricing}
+            >
+              {isBetaAccess || isBetaWaitlistPending
+                ? "View paid plans"
+                : "Change plan"}
+              <ArrowRight aria-hidden="true" size={15} strokeWidth={2} />
+            </button>
+          ) : null
         }
         detail={
-          billingAccount?.plan.isPaid
-            ? "Paid features are active for this account."
-            : "Free tier limits are active for this account."
+          isBetaWaitlistPending
+            ? "Your request is awaiting approval. Starter access remains available."
+            : isBetaAccess
+              ? "Your approved Beta Plus access is active at no charge."
+              : billingAccount?.plan.isPaid
+                ? "Paid features are active for this account."
+                : "Free tier limits are active for this account."
         }
-        icon={<CreditCard aria-hidden="true" size={18} strokeWidth={2} />}
+        icon={
+          isBetaAccess || isBetaWaitlistPending ? (
+            <Sparkles aria-hidden="true" size={18} strokeWidth={2} />
+          ) : (
+            <CreditCard aria-hidden="true" size={18} strokeWidth={2} />
+          )
+        }
         label="Current plan"
         meta={
           <span
             className={`account-status ${
-              billingAccount?.plan.isPaid
-                ? "account-status--paid"
-                : "account-status--free"
+              isBetaWaitlistPending
+                ? "account-status--warning"
+                : isBetaAccess
+                  ? "account-status--beta"
+                  : billingAccount?.plan.isPaid
+                    ? "account-status--paid"
+                    : "account-status--free"
             }`}
           >
             {planStateLabel}
@@ -940,8 +1013,24 @@ export const AccountBillingPage = ({
         }
         value={planLabel}
       />
-      <AccountRow label="Plan source" value={planSourceLabel} />
-      <AccountRow label="Billing provider" value="Razorpay" />
+      {isBetaWaitlistPending ? (
+        <>
+          <AccountRow
+            label="Joined waitlist"
+            value={formatDate(betaAccess?.joinedAt ?? null)}
+          />
+          <AccountRow label="Approval" value="Approval pending" />
+          <AccountRow label="Beta Plus" value="Available after approval" />
+        </>
+      ) : (
+        <>
+          <AccountRow label="Plan source" value={planSourceLabel} />
+          <AccountRow
+            label={isBetaAccess ? "Payment" : "Billing provider"}
+            value={isBetaAccess ? "Not required for beta access" : "Razorpay"}
+          />
+        </>
+      )}
     </section>
   );
 
@@ -992,35 +1081,73 @@ export const AccountBillingPage = ({
     </section>
   );
 
-  const renderSubscriptionSection = () => (
-    <section className="account-content-section">
-      <h3>Subscription</h3>
-      <AccountRow
-        icon={<Sparkles aria-hidden="true" size={18} strokeWidth={2} />}
-        label="Status"
-        meta={
-          subscription?.cancelAtPeriodEnd ? (
-            <span className="account-status account-status--warning">
-              Cancels
-            </span>
-          ) : null
-        }
-        value={subscriptionStatusLabel}
-      />
-      <AccountRow
-        label="Period start"
-        value={formatDate(subscription?.currentPeriodStart ?? null)}
-      />
-      <AccountRow
-        label="Period end"
-        value={formatDate(subscription?.currentPeriodEnd ?? null)}
-      />
-      <AccountRow
-        label="Razorpay subscription"
-        value={subscription?.razorpaySubscriptionId ?? "Not available"}
-      />
-    </section>
-  );
+  const renderSubscriptionSection = () => {
+    if (isBetaAccess) {
+      return (
+        <section className="account-content-section">
+          <h3>Approved beta access</h3>
+          <AccountRow
+            icon={<Sparkles aria-hidden="true" size={18} strokeWidth={2} />}
+            label="Access"
+            meta={
+              <span className="account-status account-status--beta">
+                Active
+              </span>
+            }
+            value="Beta Plus active"
+            detail="Your approved access is complimentary, not a paid subscription."
+          />
+          <AccountRow
+            label="Beta access started"
+            value={
+              betaAccess?.accessStartsAt
+                ? formatDate(betaAccess.accessStartsAt)
+                : "Active now"
+            }
+          />
+          <AccountRow
+            label="Access ends"
+            value={
+              betaAccess?.accessExpiresAt
+                ? formatDate(betaAccess.accessExpiresAt)
+                : "When the product beta ends"
+            }
+          />
+          <AccountRow label="Payment provider" value="Not required" />
+        </section>
+      );
+    }
+
+    return (
+      <section className="account-content-section">
+        <h3>Subscription</h3>
+        <AccountRow
+          icon={<Sparkles aria-hidden="true" size={18} strokeWidth={2} />}
+          label="Status"
+          meta={
+            subscription?.cancelAtPeriodEnd ? (
+              <span className="account-status account-status--warning">
+                Cancels
+              </span>
+            ) : null
+          }
+          value={subscriptionStatusLabel}
+        />
+        <AccountRow
+          label="Period start"
+          value={formatDate(subscription?.currentPeriodStart ?? null)}
+        />
+        <AccountRow
+          label="Period end"
+          value={formatDate(subscription?.currentPeriodEnd ?? null)}
+        />
+        <AccountRow
+          label="Razorpay subscription"
+          value={subscription?.razorpaySubscriptionId ?? "Not available"}
+        />
+      </section>
+    );
+  };
 
   const renderPrivacySection = () => (
     <LegalDocument sections={privacyPolicySections} title="Privacy Policy" />
@@ -1090,7 +1217,7 @@ export const AccountBillingPage = ({
         <header className="account-content__header">
           <h2>{activeNavigationItem.label}</h2>
           <div className="account-content__actions">
-            {activeSectionId === "billing" ? (
+            {activeSectionId === "billing" && isBillingEnabled ? (
               <button
                 className="account-button account-button--primary"
                 disabled={isFetching}

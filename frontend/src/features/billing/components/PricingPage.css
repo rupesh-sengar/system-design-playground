@@ -46,10 +46,55 @@
 }
 
 .pricing-comparison__usage,
-.pricing-comparison__upgrade {
+.pricing-comparison__upgrade,
+.pricing-comparison__beta-access {
     border: 1px solid var(--border);
     border-radius: 12px;
     background: var(--surface-strong);
+}
+
+.pricing-comparison__beta-access {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    flex: 1 1 100%;
+    gap: 11px;
+    align-items: start;
+    padding: 13px 14px;
+    border-color: color-mix(in srgb, var(--accent) 32%, var(--border));
+    background: color-mix(in srgb, var(--accent-soft) 48%, var(--surface-strong));
+}
+
+.pricing-comparison__beta-access > div {
+    display: grid;
+    gap: 4px;
+}
+
+.pricing-comparison__beta-access span {
+    color: var(--accent-deep);
+    font-size: 0.74rem;
+    font-weight: 850;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+}
+
+.pricing-comparison__beta-access strong {
+    color: var(--text);
+    font-size: 1rem;
+}
+
+.pricing-comparison__beta-access p {
+    color: var(--muted-strong);
+    font-size: 0.84rem;
+    line-height: 1.4;
+}
+
+.pricing-comparison__beta-icon {
+    display: inline-grid;
+    width: 34px;
+    height: 34px;
+    place-items: center;
+    border-radius: 10px;
+    background: color-mix(in srgb, var(--accent) 14%, transparent);
 }
 
 .pricing-comparison__usage {

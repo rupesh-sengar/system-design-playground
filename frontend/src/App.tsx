@@ -19,8 +19,14 @@ import {
   useProblemLibrary,
 } from "@/features/problem-library";
 import { LandingPage } from "@/features/landing";
+import {
+  BetaApprovalDashboard,
+  BetaWaitlistDialog,
+  isBetaWaitlistApprover,
+} from "@/features/beta-access";
 import { IssueReportDialog } from "@/features/issue-reporting";
 import { AccountBillingPage, PricingPage } from "@/features/billing";
+import { useGetBillingAccountQuery } from "@/features/billing/api/billingApi";
 import {
   NewUserTutorial,
   OnboardingPage,
@@ -44,13 +50,14 @@ import "@/styles/theme-overhaul.css";
 
 const NEW_USER_TUTORIAL_STORAGE_KEY =
   "system-design-lab.new-user-tutorial.seen.v1";
-const DEVELOPMENT_NOTICE_LABEL = "This site is still in development";
+const DEVELOPMENT_NOTICE_LABEL = "System Design Park is in beta";
 
 export default function App() {
   const { features } = frontendConfig;
-  const { isAuthenticated, userEmail, userName } = useAppAuth();
+  const { isApiAuthReady, isAuthenticated, userEmail, userName } = useAppAuth();
   const {
     goToAccount,
+    goToBetaApprovals,
     goToHome,
     goToLibrary,
     goToPath,
@@ -58,12 +65,16 @@ export default function App() {
     goToPricing,
     route,
   } = useAppRoute();
+  const { data: billingAccount } = useGetBillingAccountQuery(undefined, {
+    skip: !isApiAuthReady,
+  });
   const [playgroundSaveStatus, setPlaygroundSaveStatus] =
     useState<PlaygroundSaveStatus | null>(null);
   const [isDevelopmentNoticeOpen, setIsDevelopmentNoticeOpen] = useState(
     features.developmentNotice,
   );
   const [isIssueReportOpen, setIsIssueReportOpen] = useState(false);
+  const [isBetaWaitlistOpen, setIsBetaWaitlistOpen] = useState(false);
   const [isTutorialOpen, setIsTutorialOpen] = useState(false);
   const lastNonAccountPathRef = useRef("/");
   const lastTrackedRoutePathRef = useRef<string | null>(null);
@@ -87,6 +98,61 @@ export default function App() {
     route.name === "playground" ? findProblemById(route.problemId) : null;
   const isProblemLocked = (problemId: string): boolean =>
     !access.hasPremiumCatalog && !isFreeStarterProblem(problemId);
+
+  const handleOpenBeta = (
+    source: "landing" | "locked_problem" | "nav" | "playground",
+  ): void => {
+    trackEvent("beta_cta_clicked", {
+      isAuthenticated,
+      source,
+    });
+    setIsDevelopmentNoticeOpen(false);
+    setIsIssueReportOpen(false);
+    setIsTutorialOpen(false);
+    setIsBetaWaitlistOpen(true);
+  };
+
+  const handleCloseBetaWaitlist = useCallback((): void => {
+    setIsBetaWaitlistOpen(false);
+  }, []);
+
+  useEffect(() => {
+    const currentUrl = new URL(window.location.href);
+    const hasWaitlistMarker = currentUrl.searchParams.get("waitlist") === "open";
+    const isLegacyBetaPath = /^\/(beta|waitlist)\/?$/.test(currentUrl.pathname);
+
+    if (isLegacyBetaPath) {
+      currentUrl.pathname = "/";
+    }
+
+    if (
+      !isLegacyBetaPath &&
+      (!features.betaWaitlist || !hasWaitlistMarker)
+    ) {
+      return;
+    }
+
+    currentUrl.searchParams.delete("waitlist");
+    currentUrl.searchParams.delete("join");
+    window.history.replaceState(
+      {},
+      document.title,
+      currentUrl.pathname + currentUrl.search + currentUrl.hash,
+    );
+
+    if (!features.betaWaitlist) {
+      return;
+    }
+
+    setIsDevelopmentNoticeOpen(false);
+    setIsIssueReportOpen(false);
+    setIsTutorialOpen(false);
+    setIsBetaWaitlistOpen(true);
+  }, [
+    features.betaWaitlist,
+    isApiAuthReady,
+    isAuthenticated,
+  ]);
 
   useEffect(() => {
     if (!isAuthenticated) {
@@ -146,7 +212,11 @@ export default function App() {
     actions.selectProblem(problemId);
 
     if (isLocked) {
-      goToPricing();
+      if (features.betaWaitlist) {
+        handleOpenBeta("locked_problem");
+      } else {
+        goToPricing();
+      }
       return;
     }
 
@@ -200,6 +270,8 @@ export default function App() {
       ? "Home"
       : route.name === "playground"
         ? "Practice Playground"
+        : route.name === "betaApprovals"
+          ? "Beta Approvals"
         : route.name === "pricing" && features.billing
           ? "Pricing"
           : route.name === "onboarding" && features.onboarding
@@ -328,6 +400,14 @@ export default function App() {
         <ThemeModeControl />
         <AuthSessionControl
           onOpenAccount={handleOpenAccount}
+          onOpenBetaApprovals={
+            features.betaWaitlist && isBetaWaitlistApprover(userEmail)
+              ? goToBetaApprovals
+              : undefined
+          }
+          onOpenBetaWaitlist={
+            features.betaWaitlist ? () => handleOpenBeta("nav") : undefined
+          }
           onOpenGuide={
             isAuthenticated ? () => setIsTutorialOpen(true) : undefined
           }
@@ -353,7 +433,13 @@ export default function App() {
           ? route.name
           : "home"
       }
-      isOpen={isAuthenticated && isTutorialOpen && !isDevelopmentNoticeOpen}
+      isOpen={
+        isAuthenticated &&
+        isTutorialOpen &&
+        !isDevelopmentNoticeOpen &&
+        !isBetaWaitlistOpen &&
+        route.name !== "betaApprovals"
+      }
       onClose={handleCloseTutorial}
       onNavigate={handleTutorialNavigate}
     />
@@ -365,10 +451,14 @@ export default function App() {
         <CheckCircle2 aria-hidden="true" size={16} strokeWidth={2} />
       }
       confirmLabel="I understand"
-      description="This application is still being built. Some pages, AI responses, account flows, and billing experiences may be incomplete or change before launch."
-      eyebrow="Development Preview"
+      description="You are exploring an early version of System Design Park. Features and saved data may change while we learn from beta members."
+      eyebrow="Beta Preview"
       icon={<AlertTriangle aria-hidden="true" size={20} strokeWidth={2} />}
-      isOpen={isDevelopmentNoticeOpen}
+      isOpen={
+        isDevelopmentNoticeOpen &&
+        !isBetaWaitlistOpen &&
+        route.name !== "betaApprovals"
+      }
       onConfirm={() => setIsDevelopmentNoticeOpen(false)}
       role="alertdialog"
       title={DEVELOPMENT_NOTICE_LABEL}
@@ -376,9 +466,11 @@ export default function App() {
     >
       <ul className="notice-dialog__list">
         <li>
-          Use the app for exploration and practice, but expect rough edges.
+          {features.betaWaitlist
+            ? "Join the waitlist. Approved members receive complimentary Plus access during beta."
+            : "Use the app for exploration and practice, but expect rough edges."}
         </li>
-        <li>Data, feedback, and plan details may be reset or revised.</li>
+        <li>AI responses and product details may be revised before launch.</li>
       </ul>
     </NoticeDialog>
   );
@@ -394,6 +486,13 @@ export default function App() {
         routeName={route.name}
         onClose={() => setIsIssueReportOpen(false)}
       />
+      {features.betaWaitlist ? (
+        <BetaWaitlistDialog
+          isOpen={isBetaWaitlistOpen}
+          onClose={handleCloseBetaWaitlist}
+          onExplore={goToLibrary}
+        />
+      ) : null}
       {renderTutorial()}
       {renderDevelopmentNotice()}
     </>
@@ -438,7 +537,11 @@ export default function App() {
 
             actions.setStarted(routeProblem.id, false);
           }}
-          onOpenPricing={goToPricing}
+          onOpenPricing={
+            features.betaWaitlist
+              ? () => handleOpenBeta("playground")
+              : goToPricing
+          }
           onSaveStatusChange={setPlaygroundSaveStatus}
         />
         {renderOverlays()}
@@ -454,12 +557,29 @@ export default function App() {
         <LandingPage
           categories={categories}
           featuredProblems={problems.slice(0, 3)}
+          hasPremiumAccess={access.hasPremiumCatalog}
+          isBetaAccess={billingAccount?.plan.source === "beta"}
+          isBetaWaitlistPending={
+            billingAccount?.betaAccess?.status === "pending"
+          }
+          isBetaWaitlistEnabled={features.betaWaitlist}
           metrics={metrics}
           practicedIds={practicedIds}
+          onOpenBeta={() => handleOpenBeta("landing")}
           onOpenLibrary={goToLibrary}
           onPickRandomProblem={handlePickRandomProblem}
           onSelectProblem={handleSelectProblem}
         />
+        {renderOverlays()}
+      </div>
+    );
+  }
+
+  if (route.name === "betaApprovals" && features.betaWaitlist) {
+    return (
+      <div className="shell">
+        {renderHeader()}
+        <BetaApprovalDashboard onBack={goToLibrary} />
         {renderOverlays()}
       </div>
     );
