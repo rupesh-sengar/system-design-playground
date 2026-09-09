@@ -97,6 +97,14 @@ Postgres migrations live in `db/migrations`.
 - archives the previous approved and revoked membership cycle
 - lets a revoked user submit a fresh pending application without losing audit history
 
+`022_transactional_email_outbox.sql` adds durable email delivery:
+
+- depends on `014_issue_reports.sql` and beta migrations through `021`
+- captures new beta request, approval, revocation, re-request, and issue-report events in the same database transaction
+- stores independent user/admin jobs with retry and lease state; repeated edits/actions do not send duplicate notices
+- queues future events even while SMTP delivery is disabled, without backfilling existing records or changing access
+- see [Zoho configuration and queue operations](../src/modules/email/README.md)
+
 To apply the schema with `psql`:
 
 ```bash
@@ -111,12 +119,14 @@ psql "$DATABASE_URL" -f db/migrations/009_app_user_profile_metadata.sql
 psql "$DATABASE_URL" -f db/migrations/010_user_billing_account_summary.sql
 psql "$DATABASE_URL" -f db/migrations/011_user_billing_accounts.sql
 psql "$DATABASE_URL" -f db/migrations/013_stage_editorial_diagrams.sql
+psql "$DATABASE_URL" -f db/migrations/014_issue_reports.sql
 psql "$DATABASE_URL" -f db/migrations/016_analytics_events.sql
 psql "$DATABASE_URL" -f db/migrations/017_beta_waitlist.sql
 psql "$DATABASE_URL" -f db/migrations/018_beta_waitlist_manual_approval.sql
 psql "$DATABASE_URL" -f db/migrations/019_beta_waitlist_application_details.sql
 psql "$DATABASE_URL" -f db/migrations/020_beta_waitlist_revocation_audit.sql
 psql "$DATABASE_URL" -f db/migrations/021_beta_waitlist_rerequest_history.sql
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/022_transactional_email_outbox.sql
 ```
 
 The backend now upserts `app_users`, `user_problem_progress`, and `practice_sessions` from authenticated API calls under `/v1/persistence/*`. Billing, onboarding, and beta membership tables are written by `/v1/billing/*`, `/v1/onboarding/*`, `/v1/beta/*`, and Razorpay webhooks. Frontend analytics events are written by `/v1/analytics/events`.

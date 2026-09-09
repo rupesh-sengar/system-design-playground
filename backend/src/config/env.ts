@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { readEmailConfig, type EmailConfig } from "../modules/email/email.config.js";
 
 const optionalPositiveIntegerSchema = z.preprocess(
   (value) =>
@@ -79,6 +80,7 @@ const envSchema = z.object({
 });
 
 export type AppConfig = z.infer<typeof envSchema> & {
+  email: EmailConfig;
   ai: {
     validationProvider: "deepseek" | "rule-engine";
   };
@@ -203,6 +205,7 @@ export const getEnv = (): AppConfig => {
 
   cachedConfig = {
     ...parsed,
+    email: readEmailConfig(process.env),
     ai: {
       validationProvider: parsed.AI_VALIDATION_PROVIDER,
     },

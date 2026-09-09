@@ -43,6 +43,12 @@ The service can boot without an API key, but DeepSeek-backed AI routes will retu
 
 Persistent storage routes also require `DATABASE_URL`.
 
+## Email notifications (Zoho Mail)
+
+Beta request/re-request receipts, approval and revocation notices, admin request alerts, and bug-report inbox alerts use a transactional PostgreSQL outbox and Zoho-compatible SMTP. Delivery is disabled by default; configure backend-only SMTP secrets and apply migration `022` before enabling it. The regular API process runs the background delivery worker.
+
+See [email setup, supported events, retries and tests](src/modules/email/README.md). `npm run email:verify` checks SMTP authentication without sending a message; `npm run test:email` uses local/fake delivery only.
+
 Judge reference embedding seeding requires Postgres with `pgvector` and Ollama. Use an Ollama embedding model that matches the 768-dimensional vector table, such as `nomic-embed-text`.
 
 ## CORS
@@ -91,6 +97,7 @@ Postgres migrations live in `db/migrations`.
 `019_beta_waitlist_application_details.sql` stores the role, experience level, and primary goal submitted with a waitlist application.
 `020_beta_waitlist_revocation_audit.sql` records the administrator who revoked beta access.
 `021_beta_waitlist_rerequest_history.sql` archives revoked access cycles before a user submits a new pending request.
+`022_transactional_email_outbox.sql` queues email atomically with beta state changes and issue reports. It also requires `014_issue_reports.sql` to have been applied.
 
 Apply them with:
 
