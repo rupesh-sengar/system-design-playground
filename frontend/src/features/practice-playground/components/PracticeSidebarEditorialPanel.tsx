@@ -1,4 +1,5 @@
 import { Lock, ScrollText } from "lucide-react";
+import { frontendConfig } from "@/config/env";
 import { sanitizeRichTextHtml } from "@/shared/lib/richText";
 import type {
   PracticeMetrics,
@@ -98,12 +99,14 @@ export const PracticeSidebarEditorialPanel = ({
               <div className="playground-sidebar__locked-copy">
                 <h3>{isAuthenticated ? "Solution locked" : "Sign in required"}</h3>
                 <p>
-                  {isAuthenticated
+                  {!frontendConfig.features.pricing
+                    ? "Reference solutions aren't included in Free access. You can still use the guides, write notes, and draw your design."
+                    : isAuthenticated
                     ? "Upgrade to Plus or Pro to unlock reference solutions for every interview stage."
                     : "Sign in to check access to protected solutions and keep your practice progress."}
                 </p>
               </div>
-              {isAuthenticated ? (
+              {isAuthenticated && frontendConfig.features.pricing ? (
                 <button
                   className="playground-sidebar__upgrade-action"
                   type="button"

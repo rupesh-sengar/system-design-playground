@@ -15,7 +15,7 @@ const environment = {
 };
 const config = readEmailConfig(environment);
 const event = (overrides: Partial<QueuedEmail> = {}): QueuedEmail => ({
-  id: "10000000-0000-4000-8000-000000000001", kind: "beta.requested", audience: "user",
+  id: "10000000-0000-4000-8000-000000000001", kind: "issue.reported", audience: "admin",
   user_id: "user", recipient_email: "applicant@example.com", attempts: 1,
   lease_token: "lease", payload: {}, ...overrides,
 });
@@ -39,17 +39,12 @@ test("both Zoho ports enforce TLS and disable file/URL loading", () => {
   assert.equal(smtpOptions(config).disableUrlAccess, true);
 });
 
-test("minimal beta copy distinguishes pending, re-request, approved and revoked", () => {
-  const pending = createEmailMessage(event(), config, environment.FRONTEND_BASE_URL)!;
-  assert.match(pending.text, /not approved yet/);
-  assert.match(pending.text, /https:\/\/app.example.com\/\?waitlist=open/);
-  assert.match(createEmailMessage(event({ payload: { reapplication: true } }), config, environment.FRONTEND_BASE_URL)!.subject, /new beta request/);
-  const approved = createEmailMessage(event({ kind: "beta.approved" }), config, environment.FRONTEND_BASE_URL)!;
-  assert.match(approved.text, /No purchase is required/);
-  const revoked = createEmailMessage(event({ kind: "beta.revoked" }), config, environment.FRONTEND_BASE_URL)!;
-  assert.match(revoked.text, /paid subscription is unchanged/);
-  assert.match(revoked.text, /new request/);
-  assert.equal(createEmailMessage(event({ recipient_email: null }), config, environment.FRONTEND_BASE_URL), null);
+test("retired beta events cannot render invitations or approval messages", () => {
+  for (const kind of ["beta.requested", "beta.approved", "beta.revoked"] as const) {
+    for (const audience of ["user", "admin"] as const) {
+      assert.equal(createEmailMessage(event({ kind, audience }), config, environment.FRONTEND_BASE_URL), null);
+    }
+  }
 });
 
 test("bug reports cannot select recipients or inject HTML/headers", () => {
@@ -83,8 +78,8 @@ test("SMTP errors are classified without retaining sensitive response text", () 
   assert.deepEqual(classifyEmailError({ code: environment.SMTP_PASSWORD }), { code: "email_delivery_error", permanent: false });
 });
 
-test("worker sends, skips superseded/invalid recipients, retries failures, and respects disabled mode", async () => {
-  const messages = [event({ id: "sent" }), event({ id: "stale" }), event({ id: "missing", recipient_email: null }), event({ id: "retry" })];
+test("worker sends support alerts, skips stale events, retries failures, and respects disabled mode", async () => {
+  const messages = [event({ id: "sent" }), event({ id: "stale" }), event({ id: "retry" })];
   const finished: string[] = [];
   const failed: string[] = [];
   const sent: string[] = [];
@@ -99,9 +94,40 @@ test("worker sends, skips superseded/invalid recipients, retries failures, and r
     sent.push(id);
   } };
   await new EmailWorker(queue, sender, { ...config, enabled: false }, environment.FRONTEND_BASE_URL).runOnce();
-  assert.equal(messages.length, 4);
+  assert.equal(messages.length, 3);
   await new EmailWorker(queue, sender, config, environment.FRONTEND_BASE_URL).runOnce();
   assert.deepEqual(sent, ["sent"]);
-  assert.deepEqual(finished, ["sent:sent", "stale:skipped", "missing:skipped"]);
+  assert.deepEqual(finished, ["sent:sent", "stale:skipped"]);
   assert.deepEqual(failed, ["retry:smtp_451:false"]);
+});
+
+test("worker skips support delivery when the configured recipient is invalid", async () => {
+  const messages = [event()];
+  const queue: EmailQueue = {
+    claim: async () => messages.shift() ?? null,
+    isCurrent: async () => true,
+    finish: async (_message, status, reason) => {
+      assert.equal(status, "skipped");
+      assert.equal(reason, "missing_or_invalid_recipient");
+    },
+    fail: async () => { assert.fail("No delivery failure expected"); },
+  };
+  await new EmailWorker(queue, { send: async () => { assert.fail("Invalid recipients must not be sent mail"); } },
+    { ...config, supportTo: "not-an-email" }, environment.FRONTEND_BASE_URL).runOnce();
+  assert.equal(messages.length, 0);
+});
+
+test("worker skips every legacy beta job while continuing support delivery", async () => {
+  const messages = [event({ kind: "beta.requested" }), event({ kind: "beta.approved" }), event({ kind: "beta.revoked" }), event({ id: "support" })];
+  const skipped: string[] = [];
+  const sent: string[] = [];
+  const queue: EmailQueue = {
+    claim: async () => messages.shift() ?? null,
+    isCurrent: async () => true,
+    finish: async (message, status, reason) => { if (status === "skipped") skipped.push(`${message.kind}:${reason}`); },
+    fail: async () => { assert.fail("No delivery failure expected"); },
+  };
+  await new EmailWorker(queue, { send: async (id) => { sent.push(id); } }, config, environment.FRONTEND_BASE_URL).runOnce();
+  assert.deepEqual(skipped, ["beta.requested:beta_flow_retired", "beta.approved:beta_flow_retired", "beta.revoked:beta_flow_retired"]);
+  assert.deepEqual(sent, ["support"]);
 });

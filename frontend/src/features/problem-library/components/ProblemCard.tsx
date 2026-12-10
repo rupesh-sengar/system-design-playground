@@ -8,6 +8,7 @@ import {
   Tag,
 } from "lucide-react";
 import { getDifficultyClassName } from "../lib/catalog";
+import { frontendConfig } from "@/config/env";
 import type { Problem } from "../model/problem-library";
 import "@/shared/ui/status-chips.css";
 import "./ProblemCard.css";
@@ -35,7 +36,9 @@ export const ProblemCard = ({
     className={`problem-card ${isLocked ? "problem-card--locked" : ""}`}
     title={
       isLocked
-        ? "Upgrade to Plus or Pro to open this problem."
+        ? frontendConfig.features.pricing
+          ? "Upgrade to Plus or Pro to open this problem."
+          : "Not included in Free access. Choose an unlocked starter problem."
         : problem.summary
     }
   >

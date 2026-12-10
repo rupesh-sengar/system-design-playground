@@ -171,16 +171,7 @@ export const buildApp = (
   );
   app.use(
     "/v1/beta",
-    ...createAuth0JwtMiddleware(config),
-    createCurrentAppUserMiddleware({
-      appUserRepository,
-      billingAccountRepository,
-    }),
-    createBetaRouter({
-      betaWaitlistRepository,
-      billingAccessService,
-      config,
-    }),
+    createBetaRouter(),
   );
   app.use(
     "/v1/onboarding",

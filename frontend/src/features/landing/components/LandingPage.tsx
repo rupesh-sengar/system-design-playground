@@ -1,10 +1,8 @@
 import {
   ArrowRight,
-  BadgeCheck,
   BookOpenCheck,
   CheckCircle2,
   ChevronRight,
-  Clock3,
   Cloud,
   Database,
   GitBranch,
@@ -14,7 +12,6 @@ import {
   Search,
   ShieldCheck,
   Shuffle,
-  Sparkles,
   Target,
   Timer,
 } from "lucide-react";
@@ -27,12 +24,8 @@ interface LandingPageProps {
   categories: string[];
   featuredProblems: Problem[];
   hasPremiumAccess: boolean;
-  isBetaAccess: boolean;
-  isBetaWaitlistPending: boolean;
-  isBetaWaitlistEnabled: boolean;
   metrics: ProblemLibraryMetrics;
   practicedIds: Set<string>;
-  onOpenBeta: () => void;
   onOpenLibrary: () => void;
   onPickRandomProblem: () => void;
   onSelectProblem: (problemId: string) => void;
@@ -60,12 +53,8 @@ export const LandingPage = ({
   categories,
   featuredProblems,
   hasPremiumAccess,
-  isBetaAccess,
-  isBetaWaitlistPending,
-  isBetaWaitlistEnabled,
   metrics,
   practicedIds,
-  onOpenBeta,
   onOpenLibrary,
   onPickRandomProblem,
   onSelectProblem,
@@ -80,9 +69,6 @@ export const LandingPage = ({
   const domainCount = categories.filter(
     (category) => category !== "All",
   ).length;
-  const shouldPromoteBeta = isBetaWaitlistEnabled && !hasPremiumAccess;
-  const shouldShowPendingWaitlist =
-    shouldPromoteBeta && isBetaWaitlistPending;
 
   return (
     <main className="landing-page">
@@ -93,29 +79,9 @@ export const LandingPage = ({
       >
         <div className="landing-hero__inner">
           <div className="landing-hero__content">
-            <p
-              className={`eyebrow landing-hero__eyebrow ${
-                shouldShowPendingWaitlist
-                  ? "landing-hero__eyebrow--pending"
-                  : ""
-              }`}
-            >
-              {isBetaAccess ? (
-                <BadgeCheck aria-hidden="true" size={14} strokeWidth={2.2} />
-              ) : shouldShowPendingWaitlist ? (
-                <Clock3 aria-hidden="true" size={14} strokeWidth={2.2} />
-              ) : shouldPromoteBeta ? (
-                <Sparkles aria-hidden="true" size={14} strokeWidth={2.2} />
-              ) : (
-                <Target aria-hidden="true" size={14} strokeWidth={2.2} />
-              )}
-              {isBetaAccess
-                ? "Beta Plus active"
-                : shouldShowPendingWaitlist
-                  ? "Waitlist pending"
-                  : shouldPromoteBeta
-                    ? "Private beta · Approval required"
-                    : "Interview practice workspace"}
+            <p className="eyebrow landing-hero__eyebrow">
+              <Target aria-hidden="true" size={14} strokeWidth={2.2} />
+              Interview practice workspace
             </p>
             <h1 id="landing-title">System Design Park</h1>
             <p className="landing-hero__copy">
@@ -131,26 +97,10 @@ export const LandingPage = ({
               <button
                 className="primary-action landing-action"
                 type="button"
-                onClick={shouldPromoteBeta ? onOpenBeta : onOpenLibrary}
+                onClick={onOpenLibrary}
               >
-                {!shouldPromoteBeta ? (
-                  <BookOpenCheck
-                    aria-hidden="true"
-                    size={16}
-                    strokeWidth={2}
-                  />
-                ) : shouldShowPendingWaitlist ? (
-                  <Clock3 aria-hidden="true" size={16} strokeWidth={2} />
-                ) : (
-                  <Sparkles aria-hidden="true" size={16} strokeWidth={2} />
-                )}
-                {shouldPromoteBeta
-                  ? shouldShowPendingWaitlist
-                    ? "View waitlist status"
-                    : "Join waitlist"
-                  : hasPremiumAccess
-                    ? "Explore full library"
-                    : "Browse Problems"}
+                <BookOpenCheck aria-hidden="true" size={16} strokeWidth={2} />
+                {hasPremiumAccess ? "Explore full library" : "Browse Problems"}
                 <ArrowRight aria-hidden="true" size={16} strokeWidth={2} />
               </button>
               <button
@@ -173,30 +123,19 @@ export const LandingPage = ({
               </button>
             </div>
 
-            {!shouldPromoteBeta ? (
-              <div className="landing-hero__progress">
-                <span>{completionPercent}% practiced</span>
-                <div
-                  aria-label={`${completionPercent}% of problems practiced`}
-                  aria-valuemax={100}
-                  aria-valuemin={0}
-                  aria-valuenow={completionPercent}
-                  className="landing-progress-meter"
-                  role="meter"
-                >
-                  <span style={{ width: `${completionPercent}%` }} />
-                </div>
-              </div>
-            ) : (
-              <ul
-                className="landing-hero__beta-benefits"
-                aria-label="Benefits available after beta approval"
+            <div className="landing-hero__progress">
+              <span>{completionPercent}% practiced</span>
+              <div
+                aria-label={`${completionPercent}% of problems practiced`}
+                aria-valuemax={100}
+                aria-valuemin={0}
+                aria-valuenow={completionPercent}
+                className="landing-progress-meter"
+                role="meter"
               >
-                <li>Plus access after approval</li>
-                <li>Full problem catalog</li>
-                <li>Cloud sync and Plus AI limits</li>
-              </ul>
-            )}
+                <span style={{ width: `${completionPercent}%` }} />
+              </div>
+            </div>
           </div>
 
           <div className="landing-hero__scene" aria-hidden="true">

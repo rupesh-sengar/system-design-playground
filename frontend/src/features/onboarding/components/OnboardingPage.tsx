@@ -1,6 +1,7 @@
 import { ArrowRight, Check, Target } from "lucide-react";
 import { type FormEvent, useEffect, useMemo, useState } from "react";
 import { buildOnboardingRoute } from "@/app/router";
+import { frontendConfig } from "@/config/env";
 import { useAppAuth } from "@/features/auth/app-auth";
 import { trackEvent } from "@/shared/analytics/analytics";
 import { getApiErrorMessage } from "@/shared/api/http";
@@ -203,9 +204,9 @@ export const OnboardingPage = ({
             practice run.
           </p>
         </div>
-        <button className="secondary-action" type="button" onClick={onOpenPricing}>
+        {frontendConfig.features.pricing ? <button className="secondary-action" type="button" onClick={onOpenPricing}>
           View plans
-        </button>
+        </button> : null}
       </section>
 
       {profileErrorMessage ? (

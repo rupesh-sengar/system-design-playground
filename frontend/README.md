@@ -7,11 +7,11 @@ A React + TypeScript + Vite practice app for system design interview prep. The p
 - 60+ seeded system design problems with `Easy`, `Medium`, and `Hard` difficulty labels
 - Search, category, difficulty, and status filtering
 - Random drill button for interview practice
-- Approval-gated, account-bound beta waitlist; approved members receive complimentary Plus access
-- Bookmark and practiced state saved in the browser for Free users and synced to Postgres for Plus, Pro, and active beta users
+- Public signup with immediate Free access; Plus and Pro subscriptions through Razorpay
+- Bookmark and practiced state saved in the browser for Free users and synced to Postgres for Plus, Pro, and existing complimentary-access members
 - Detail panel with scale targets, design focus areas, pitfalls, and follow-up variants
 - A six-stage interview playground for requirements, entities, interfaces, data flow, high-level design, and deep dives
-- Per-problem practice sessions saved in the browser for Free users and synced to Postgres for Plus, Pro, and active beta users
+- Per-problem practice sessions saved in the browser for Free users and synced to Postgres for Plus, Pro, and existing complimentary-access members
 
 ## Project structure
 
@@ -52,32 +52,36 @@ Feature flags can be toggled per environment:
 
 ```bash
 VITE_ENABLE_AUTH=true
-VITE_ENABLE_BETA_WAITLIST=true
 VITE_ENABLE_BILLING=true
+VITE_ENABLE_PRICING=false
 VITE_ENABLE_ONBOARDING=true
 VITE_ENABLE_AI_REVIEW=true
 VITE_ENABLE_ANALYTICS=false
-VITE_ENABLE_DEVELOPMENT_NOTICE=true
 ```
 
-`VITE_ENABLE_BETA_WAITLIST=true` exposes the account-bound beta waitlist and
-approval-status flow. Joining creates a waitlist entry; it does not unlock Plus.
-After approval, the backend activates complimentary Plus-level access without
-creating a paid subscription.
+Signup opens Auth0 directly. Free members can immediately practice eight starter
+problems and use their AI allowance. Existing Plus, Pro, and complimentary access
+retain their current benefits.
 
-The top navigation opens the waitlist dialog. It collects role, experience
-level, and primary goal without asking for the authenticated email again, then
-uses the same dialog for pending and approved status. Older pending memberships
-can add these application details without changing their approval state.
+`VITE_ENABLE_PRICING=false` is the default while collecting initial feedback.
+It hides the Pricing navigation link and upgrade/plan-comparison actions. Direct
+`/pricing` visits, legacy pricing hashes, retired beta links, and Auth0 returns to
+pricing resolve to `/problems`. Locked problems keep their access restrictions
+and explain that visitors can choose an unlocked starter problem. Account and AI
+usage information remain available. Set this flag to `true` and rebuild when the
+pricing page is ready; it does not change backend entitlements or AI allowances.
 
-The configured approver account, `rupeshsengar7198@gmail.com`, also sees a
-`Beta approvals` item in the profile menu. The `/beta-approvals` dashboard lists
-pending applications and active grants. Approval and revocation both require
-an explicit confirmation and use protected backend endpoints.
+`VITE_ENABLE_BILLING=true` is the checked-in launch default. The pricing page
+only offers checkout for intervals the backend marks `checkoutAvailable`.
+Configure Razorpay keys and matching plan IDs on the backend; never add payment
+secrets to Vite variables. If a deployment overrides billing to `false`, paid
+checkout is unavailable until that override is removed and the frontend rebuilt.
 
-If access is revoked, the waitlist dialog offers `Request access again`. The
-new application returns to pending review and does not restore Plus until it is
-approved again.
+The beta signup and approval screens are retired. Old `/beta`, `/waitlist`,
+`/beta-approvals`, and `?waitlist=open` links resolve to the problem library while
+pricing is hidden, or to pricing when it is enabled, including after Auth0 returns. Existing complimentary grants retain their original expiration
+and benefits and appear as complimentary access in the account page. Previous
+beta and development-notice environment flags are no longer read.
 
 `VITE_ENABLE_ANALYTICS=true` enables first-party UI analytics. Events are sent
 to the backend analytics ingestion route and stored in Postgres; do not send
@@ -86,7 +90,7 @@ properties.
 
 ## Auth0 configuration
 
-The custom auth screens use Auth0 for credential handling and callbacks.
+Auth0 Universal Login handles signup, sign-in, credentials, and callbacks.
 
 ```bash
 VITE_AUTH0_DOMAIN=your-tenant.region.auth0.com

@@ -1,0 +1,379 @@
+/* Profile-menu styling is scoped to the reference sidebar. */
+.playground-sidebar {
+    --sidebar-surface: var(--page);
+    --sidebar-hover: #f0f0ef;
+    --sidebar-border: #e4e4e2;
+    --sidebar-text: #292929;
+    --sidebar-muted: #737373;
+    --sidebar-primary: #292929;
+    --sidebar-on-primary: #fff;
+    --text: var(--sidebar-text);
+    --muted: var(--sidebar-muted);
+    --muted-strong: var(--sidebar-text);
+    --border: var(--sidebar-border);
+    --border-soft: var(--sidebar-border);
+    --border-strong: var(--sidebar-border);
+    --surface: var(--sidebar-surface);
+    --surface-strong: var(--sidebar-surface);
+    --surface-soft: var(--sidebar-hover);
+    --surface-muted: var(--sidebar-hover);
+    --surface-inset: var(--sidebar-hover);
+    --accent: var(--sidebar-primary);
+    --accent-deep: var(--sidebar-text);
+    --accent-soft: var(--sidebar-hover);
+    --flow-surface: var(--sidebar-surface);
+    --flow-surface-muted: var(--sidebar-hover);
+    --flow-surface-inset: var(--sidebar-hover);
+    --flow-line: var(--sidebar-border);
+    --flow-line-strong: var(--sidebar-border);
+    --focus: color-mix(in srgb, var(--sidebar-text) 16%, transparent);
+    color: var(--sidebar-text);
+    font-size: 14px;
+    font-weight: 400;
+}
+
+:root[data-theme="dark"] .playground-sidebar {
+    --sidebar-hover: #3c3c3c;
+    --sidebar-border: #454545;
+    --sidebar-text: #ededed;
+    --sidebar-muted: #b3b3b3;
+    --sidebar-primary: #ededed;
+    --sidebar-on-primary: #292929;
+}
+
+:root .shell--playground .playground-sidebar {
+    padding: 12px;
+    border: 1px solid var(--sidebar-border);
+    border-radius: 18px;
+    background: var(--sidebar-surface);
+    box-shadow: none;
+}
+
+:root .shell--playground .playground-sidebar__modal-surface {
+    gap: 12px;
+}
+
+:root .shell--playground .playground-sidebar__utility {
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--sidebar-border);
+}
+
+:root .shell--playground .playground-sidebar__utility-links {
+    gap: 4px;
+}
+
+:root .shell--playground .playground-sidebar :is(
+    .playground-sidebar__link,
+    .playground-sidebar__tab,
+    .playground-sidebar__expand-toggle
+) {
+    min-height: 34px;
+    border: 1px solid transparent;
+    border-radius: 10px;
+    background: transparent;
+    color: var(--sidebar-muted);
+    box-shadow: none;
+    font-size: 13px;
+    font-weight: 400;
+    transition: background-color 120ms ease, color 120ms ease;
+    transform: none;
+}
+
+:root .shell--playground .playground-sidebar__link {
+    padding: 6px 8px;
+}
+
+:root .shell--playground .playground-sidebar__tabs {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 2px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+}
+
+:root .shell--playground .playground-sidebar__tab {
+    gap: 6px;
+    padding: 8px 6px;
+}
+
+:root .shell--playground .playground-sidebar :is(
+    .playground-sidebar__link,
+    .playground-sidebar__tab,
+    .playground-sidebar__expand-toggle
+):is(:hover, [aria-selected="true"]):not(:disabled) {
+    border-color: transparent;
+    background: var(--sidebar-hover);
+    color: var(--sidebar-text);
+    box-shadow: none;
+    transform: none;
+}
+
+:root .shell--playground .playground-sidebar :is(button, summary, input):focus-visible {
+    outline: 2px solid var(--sidebar-muted);
+    outline-offset: -2px;
+    box-shadow: none;
+}
+
+:root .shell--playground .playground-sidebar button:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+
+:root .shell--playground .playground-sidebar .section-label {
+    color: var(--sidebar-muted);
+    font-size: 12px;
+    font-weight: 500;
+    text-transform: none;
+}
+
+:root .shell--playground .playground-sidebar .playground-problem-description h1 {
+    color: var(--sidebar-text);
+    font-size: 21px;
+    font-weight: 600;
+    line-height: 1.35;
+}
+
+:root .shell--playground .playground-problem-description__body p,
+:root .shell--playground .playground-problem-description__examples li {
+    color: var(--sidebar-muted);
+    font-size: 14px;
+    font-weight: 400;
+    line-height: 1.7;
+}
+
+:root .shell--playground .playground-problem-description__body > p:first-child {
+    color: var(--sidebar-text);
+    font-weight: 500;
+}
+
+:root .shell--playground .playground-problem-description__examples {
+    padding-top: 16px;
+    border-color: var(--sidebar-border);
+}
+
+:root .shell--playground .playground-problem-description__examples h2 {
+    font-size: 13px;
+    font-weight: 500;
+    text-transform: none;
+}
+
+:root .shell--playground .playground-problem-description__tag {
+    min-height: 24px;
+    padding: 4px 8px;
+    font-size: 11.5px;
+    font-weight: 400;
+}
+
+:root .shell--playground :is(
+    .playground-problem-description__tag--category,
+    .playground-problem-description__tag--focus-area
+) {
+    --tag-background: var(--sidebar-hover);
+    --tag-border: transparent;
+    --tag-color: var(--sidebar-muted);
+}
+
+:root .shell--playground .playground-sidebar :is(
+    .primary-action,
+    .secondary-action,
+    .playground-sidebar__upgrade-action,
+    .auth-prompt__action
+) {
+    min-height: 36px;
+    border: 1px solid var(--sidebar-border);
+    border-radius: 10px;
+    padding: 8px 12px;
+    background: transparent;
+    color: var(--sidebar-text);
+    box-shadow: none;
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1.4;
+    transition: background-color 120ms ease, border-color 120ms ease;
+    transform: none;
+}
+
+:root .shell--playground .playground-sidebar :is(
+    .primary-action,
+    .playground-sidebar__upgrade-action,
+    .auth-prompt__action--primary
+) {
+    border-color: var(--sidebar-primary);
+    background: var(--sidebar-primary);
+    color: var(--sidebar-on-primary);
+}
+
+:root .shell--playground .playground-sidebar :is(.secondary-action, .auth-prompt__action--secondary):hover:not(:disabled) {
+    background: var(--sidebar-hover);
+    transform: none;
+}
+
+:root .shell--playground .playground-sidebar :is(.primary-action, .playground-sidebar__upgrade-action, .auth-prompt__action--primary):hover:not(:disabled) {
+    background: color-mix(in srgb, var(--sidebar-primary) 88%, var(--sidebar-surface));
+    transform: none;
+}
+
+:root .shell--playground .playground-sidebar :is(
+    .playground-sidebar__section,
+    .playground-ai__command-surface,
+    .playground-ai__card,
+    .playground-ai__list-block,
+    .playground-ai__rubric-row,
+    .playground-ai__comparison-pane pre,
+    .auth-prompt
+) {
+    border-color: var(--sidebar-border);
+    border-radius: 12px;
+    background: var(--sidebar-surface);
+    box-shadow: none;
+}
+
+:root .shell--playground .playground-sidebar .playground-sidebar__section--locked {
+    padding: 0;
+    border: 0;
+    background: transparent;
+}
+
+:root .shell--playground .playground-sidebar__tab-sections--guides {
+    border-top: 0;
+}
+
+:root .shell--playground .playground-sidebar__tab-sections--guides .playground-sidebar__section.playground-sidebar__section--compact {
+    border: 0;
+    border-bottom: 1px solid var(--sidebar-border);
+    border-radius: 0;
+    background: transparent;
+}
+
+:root .shell--playground .playground-sidebar__tab-sections--guides .playground-sidebar__section.playground-sidebar__section--compact > .playground-sidebar__section-summary {
+    min-height: 46px;
+    padding: 10px 8px;
+    border: 0;
+    border-radius: 10px;
+    background: transparent;
+}
+
+:root .shell--playground .playground-sidebar__tab-sections--guides .playground-sidebar__section.playground-sidebar__section--compact > .playground-sidebar__section-summary:hover {
+    background: var(--sidebar-hover);
+}
+
+:root .shell--playground .playground-sidebar__section-summary .section-label {
+    gap: 8px;
+    color: var(--sidebar-text);
+    font-size: 14px;
+    font-weight: 400;
+}
+
+:root .shell--playground .playground-sidebar__tab-sections--guides :is(.token-list li, .variant-list li, .playground-sidebar__anchor-card h3) {
+    font-size: 14px;
+    font-weight: 400;
+    line-height: 1.65;
+}
+
+:root .shell--playground .playground-sidebar :is(
+    .playground-ai__title h3,
+    .playground-ai__card h4,
+    .playground-ai__list-block h4,
+    .playground-ai__command-copy strong,
+    .playground-sidebar__locked-copy h3,
+    .auth-prompt__copy h2
+) {
+    color: var(--sidebar-text);
+    font-size: 15px;
+    font-weight: 500;
+    line-height: 1.4;
+}
+
+:root .shell--playground .auth-prompt__copy :is(span, p) {
+    font-weight: 400;
+    text-transform: none;
+}
+
+:root .shell--playground .playground-ai__empty-state {
+    display: grid;
+    justify-items: center;
+    gap: 10px;
+    padding: 40px 18px;
+    text-align: center;
+}
+
+:root .shell--playground .playground-ai__empty-state-icon {
+    display: grid;
+    width: 42px;
+    height: 42px;
+    place-items: center;
+    border-radius: 12px;
+    background: var(--sidebar-hover);
+    color: var(--sidebar-text);
+}
+
+:root .shell--playground .playground-ai__empty-state h3 {
+    margin: 0;
+    color: var(--sidebar-text);
+    font-size: 15px;
+    font-weight: 500;
+    line-height: 1.4;
+}
+
+:root .shell--playground .playground-ai__empty-state p {
+    max-width: 30ch;
+    margin: 0;
+    color: var(--sidebar-muted);
+    font-size: 14px;
+    line-height: 1.6;
+}
+
+:root .shell--playground .playground-sidebar :is(
+    .playground-ai__masthead-icon,
+    .playground-sidebar__locked-icon,
+    .ai-credit-tooltip__icon,
+    .auth-prompt__icon
+) {
+    border: 0;
+    border-radius: 12px;
+    background: var(--sidebar-hover);
+    color: var(--sidebar-text);
+}
+
+:root .shell--playground .playground-sidebar .ai-credit-tooltip__surface {
+    border-color: var(--sidebar-border);
+    border-radius: 14px;
+    background: var(--sidebar-surface);
+    color: var(--sidebar-text);
+    box-shadow: 0 8px 32px rgb(0 0 0 / 12%);
+}
+
+:root .shell--playground .playground-page .playground-sidebar.playground-sidebar--expanded {
+    padding: clamp(12px, 2vw, 28px);
+    border: 0;
+    border-radius: 0;
+    background: rgb(0 0 0 / 40%);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+}
+
+:root .shell--playground .playground-page .playground-sidebar.playground-sidebar--expanded .playground-sidebar__modal-surface {
+    border-color: var(--sidebar-border);
+    border-radius: 18px;
+    background: var(--sidebar-surface);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+}
+
+:root .shell--playground .playground-sidebar__panel {
+    scrollbar-width: thin;
+    scrollbar-color: var(--scrollbar-thumb) transparent;
+}
+
+@media (max-width: 760px) {
+    :root .shell--playground .playground-sidebar {
+        padding: 10px;
+    }
+
+    :root .shell--playground .playground-sidebar__tab {
+        flex-direction: column;
+        gap: 4px;
+        min-height: 48px;
+        font-size: 12px;
+    }
+}

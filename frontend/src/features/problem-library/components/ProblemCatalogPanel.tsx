@@ -1,12 +1,14 @@
 import {
   type ChangeEvent,
-  type FocusEvent,
   type KeyboardEvent,
   type ReactNode,
   useEffect,
+  useId,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
+import { createPortal } from "react-dom";
 import {
   ArrowUpDown,
   BookOpenCheck,
@@ -19,14 +21,13 @@ import {
   Folders,
   Gauge,
   ListFilter,
-  RotateCcw,
   Search,
   Shuffle,
   SignalHigh,
   SignalLow,
   SignalMedium,
+  X,
 } from "lucide-react";
-import { FilterPill, type FilterPillColor } from "@/shared/ui/FilterPill";
 import { ProblemCard } from "./ProblemCard";
 import "@/shared/ui/shared-ui.css";
 import "./ProblemCatalogPanel.css";
@@ -95,13 +96,6 @@ const difficultyIcons: Record<DifficultyFilter, ReactNode> = {
   Hard: <SignalHigh {...filterIconProps} />,
 };
 
-const difficultyColors: Record<DifficultyFilter, FilterPillColor> = {
-  All: "neutral",
-  Easy: "easy",
-  Medium: "medium",
-  Hard: "hard",
-};
-
 const statusIcons: Record<StatusFilter, ReactNode> = {
   all: <ListFilter {...filterIconProps} />,
   bookmarked: <Bookmark {...filterIconProps} />,
@@ -110,20 +104,48 @@ const statusIcons: Record<StatusFilter, ReactNode> = {
   unpracticed: <CircleDashed {...filterIconProps} />,
 };
 
-const statusColors: Record<StatusFilter, FilterPillColor> = {
-  all: "neutral",
-  bookmarked: "saved",
-  started: "started",
-  practiced: "done",
-  unpracticed: "open",
-};
-
 const sortOptions: Array<DropdownOption<SortMode>> = [
   { label: "Recommended", value: "recommended" },
   { label: "Difficulty", value: "difficulty" },
   { label: "Title", value: "title" },
   { label: "Category", value: "category" },
 ];
+
+interface FilterChoiceProps {
+  checked: boolean;
+  count?: number;
+  icon: ReactNode;
+  label: string;
+  name: string;
+  onChange: () => void;
+  value: string;
+}
+
+const FilterChoice = ({
+  checked,
+  count,
+  icon,
+  label,
+  name,
+  onChange,
+  value,
+}: FilterChoiceProps) => (
+  <label className="catalog-filter-choice">
+    <input checked={checked} name={name} onChange={onChange} type="radio" value={value} />
+    <span className="catalog-filter-choice__surface">
+      <span className="catalog-filter-choice__icon" aria-hidden="true">
+        {icon}
+      </span>
+      <span className="catalog-filter-choice__label">{label}</span>
+      {typeof count === "number" && (
+        <span className="catalog-filter-choice__count"> {count}</span>
+      )}
+      <span className="catalog-filter-choice__indicator" aria-hidden="true">
+        <Check size={11} strokeWidth={2.5} />
+      </span>
+    </span>
+  </label>
+);
 
 interface FilterDropdownProps<TValue extends string> {
   icon: ReactNode;
@@ -142,203 +164,188 @@ const FilterDropdown = <TValue extends string>({
   value,
   onChange,
 }: FilterDropdownProps<TValue>) => {
-  const containerRef = useRef<HTMLDivElement>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const typeaheadRef = useRef({ text: "", time: 0 });
   const [isOpen, setIsOpen] = useState(false);
-  const selectedIndex = Math.max(
-    0,
-    options.findIndex((option) => option.value === value),
-  );
-  const [activeIndex, setActiveIndex] = useState(selectedIndex);
-  const selectedOption = options[selectedIndex] ?? options[0];
-  const listboxId = `${id}-listbox`;
+  const [activeIndex, setActiveIndex] = useState(0);
+  const [position, setPosition] = useState<{ left: number; top: number; width: number; maxHeight: number } | null>(null);
+  const selectedIndex = Math.max(0, options.findIndex(option => option.value === value));
+  const listboxId = `${id}-options`;
+  const dialog = rootRef.current?.closest("dialog");
 
-  useEffect(() => {
-    setActiveIndex(selectedIndex);
-  }, [selectedIndex]);
-
-  useEffect(() => {
-    if (!isOpen) {
-      return;
-    }
-
-    const handlePointerDown = (event: PointerEvent): void => {
-      if (
-        containerRef.current &&
-        event.target instanceof Node &&
-        containerRef.current.contains(event.target)
-      ) {
-        return;
-      }
-
-      setIsOpen(false);
-    };
-
-    document.addEventListener("pointerdown", handlePointerDown);
-
-    return () => {
-      document.removeEventListener("pointerdown", handlePointerDown);
-    };
-  }, [isOpen]);
-
-  const selectOption = (index: number): void => {
-    const option = options[index];
-
-    if (!option) {
-      return;
-    }
-
-    onChange(option.value);
-    setIsOpen(false);
-    window.requestAnimationFrame(() => triggerRef.current?.focus());
+  const openMenu = (index = selectedIndex) => {
+    if (!options.length) return;
+    typeaheadRef.current = { text: "", time: 0 };
+    setActiveIndex(index);
+    setPosition(null);
+    setIsOpen(true);
   };
 
-  const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
-    if (!isOpen) {
-      if (
-        event.key === "ArrowDown" ||
-        event.key === "Enter" ||
-        event.key === " "
-      ) {
-        event.preventDefault();
-        setActiveIndex(selectedIndex);
-        setIsOpen(true);
-      }
+  const selectOption = (index: number) => {
+    const option = options[index];
+    if (!option) return;
+    onChange(option.value);
+    setIsOpen(false);
+    triggerRef.current?.focus();
+  };
 
+  useLayoutEffect(() => {
+    if (!isOpen || !triggerRef.current || !dialog) return;
+    const updatePosition = () => {
+      const trigger = triggerRef.current;
+      if (!trigger) return;
+      const bounds = trigger.getBoundingClientRect();
+      const parentBounds = dialog.getBoundingClientRect();
+      const bodyBounds = trigger.closest(".catalog-filter-drawer__body")?.getBoundingClientRect() ?? parentBounds;
+      if (bounds.bottom <= bodyBounds.top || bounds.top >= bodyBounds.bottom) {
+        setIsOpen(false);
+        return;
+      }
+      const below = Math.max(0, bodyBounds.bottom - bounds.bottom - 8);
+      const above = Math.max(0, bounds.top - bodyBounds.top - 8);
+      const desiredHeight = Math.min(280, options.length * 42 + 12);
+      const openAbove = below < desiredHeight && above > below;
+      const maxHeight = Math.max(44, Math.min(desiredHeight, openAbove ? above : below));
+      const next = {
+        left: bounds.left - parentBounds.left - dialog.clientLeft,
+        top: (openAbove ? bounds.top - maxHeight - 6 : bounds.bottom + 6) - parentBounds.top - dialog.clientTop,
+        width: bounds.width,
+        maxHeight,
+      };
+      setPosition(current => current &&
+        current.left === next.left && current.top === next.top &&
+        current.width === next.width && current.maxHeight === next.maxHeight
+        ? current : next);
+    };
+    const handleScroll = (event: Event) => {
+      if (event.target !== menuRef.current) updatePosition();
+    };
+    updatePosition();
+    window.addEventListener("resize", updatePosition);
+    document.addEventListener("scroll", handleScroll, true);
+    return () => {
+      window.removeEventListener("resize", updatePosition);
+      document.removeEventListener("scroll", handleScroll, true);
+    };
+  }, [isOpen, dialog, options.length]);
+
+  useLayoutEffect(() => {
+    if (isOpen && position) {
+      menuRef.current?.querySelector<HTMLElement>(`[data-option-index="${activeIndex}"]`)?.scrollIntoView({ block: "nearest" });
+    }
+  }, [isOpen, activeIndex, position]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const close = () => setIsOpen(false);
+    const closeOutside = (event: Event) => {
+      if (event.target instanceof Node && !rootRef.current?.contains(event.target) && !menuRef.current?.contains(event.target)) close();
+    };
+    document.addEventListener("pointerdown", closeOutside);
+    document.addEventListener("focusin", closeOutside);
+    dialog?.addEventListener("close", close);
+    return () => {
+      document.removeEventListener("pointerdown", closeOutside);
+      document.removeEventListener("focusin", closeOutside);
+      dialog?.removeEventListener("close", close);
+    };
+  }, [isOpen, dialog]);
+
+  const handleKeyDown = (event: KeyboardEvent<HTMLElement>) => {
+    if (event.key === "Tab") {
+      setIsOpen(false);
       return;
     }
-
-    if (event.key === "Escape") {
+    if (event.key === "Escape" && isOpen) {
       event.preventDefault();
+      event.stopPropagation();
       setIsOpen(false);
       triggerRef.current?.focus();
       return;
     }
-
-    if (event.key === "ArrowDown") {
+    if (["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) {
       event.preventDefault();
-      setActiveIndex((currentIndex) => (currentIndex + 1) % options.length);
+      const index = event.key === "Home" ? 0 : event.key === "End" ? options.length - 1
+        : isOpen ? (activeIndex + (event.key === "ArrowDown" ? 1 : -1) + options.length) % options.length : selectedIndex;
+      if (isOpen) setActiveIndex(index);
+      else openMenu(index);
       return;
     }
-
-    if (event.key === "ArrowUp") {
-      event.preventDefault();
-      setActiveIndex(
-        (currentIndex) => (currentIndex - 1 + options.length) % options.length,
-      );
-      return;
-    }
-
-    if (event.key === "Home") {
-      event.preventDefault();
-      setActiveIndex(0);
-      return;
-    }
-
-    if (event.key === "End") {
-      event.preventDefault();
-      setActiveIndex(options.length - 1);
-      return;
-    }
-
     if (event.key === "Enter" || event.key === " ") {
       event.preventDefault();
-      selectOption(activeIndex);
-    }
-  };
-
-  const handleBlur = (event: FocusEvent<HTMLDivElement>): void => {
-    const nextTarget = event.relatedTarget;
-
-    if (
-      nextTarget instanceof Node &&
-      containerRef.current?.contains(nextTarget)
-    ) {
+      if (isOpen) selectOption(activeIndex);
+      else openMenu();
       return;
     }
-
-    setIsOpen(false);
+    if (event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey) {
+      const now = Date.now();
+      const text = now - typeaheadRef.current.time < 700 ? typeaheadRef.current.text + event.key.toLowerCase() : event.key.toLowerCase();
+      typeaheadRef.current = { text, time: now };
+      const query = [...text].every(character => character === text[0]) ? text[0] : text;
+      const start = isOpen ? activeIndex : selectedIndex;
+      const index = options.map((_, offset) => (start + offset + 1) % options.length)
+        .find(index => options[index].label.toLowerCase().startsWith(query));
+      if (index !== undefined) {
+        event.preventDefault();
+        setActiveIndex(index);
+        setIsOpen(true);
+      }
+    }
   };
 
   return (
-    <div className="field">
-      <span id={`${id}-label`}>{label}</span>
-      <div
-        ref={containerRef}
-        className={`field-dropdown ${isOpen ? "field-dropdown--open" : ""}`}
-        onBlur={handleBlur}
+    <div ref={rootRef} className="catalog-filter-select">
+      <span id={`${id}-label`} className="catalog-filter-select__label">{label}</span>
+      <button
+        ref={triggerRef}
+        id={id}
+        role="combobox"
+        aria-controls={isOpen && position ? listboxId : undefined}
+        aria-expanded={isOpen}
+        aria-haspopup="listbox"
+        aria-labelledby={`${id}-label ${id}-value`}
+        aria-activedescendant={isOpen && position ? `${listboxId}-${activeIndex}` : undefined}
+        className="catalog-filter-select__trigger"
+        type="button"
+        onClick={() => isOpen ? setIsOpen(false) : openMenu()}
         onKeyDown={handleKeyDown}
       >
-        <button
-          ref={triggerRef}
-          aria-activedescendant={
-            isOpen ? `${listboxId}-option-${activeIndex}` : undefined
-          }
-          aria-controls={listboxId}
-          aria-expanded={isOpen}
-          aria-haspopup="listbox"
-          aria-labelledby={`${id}-label ${id}-value`}
-          className="field__control field__control--dropdown"
-          role="combobox"
-          type="button"
-          onClick={() => {
-            setActiveIndex(selectedIndex);
-            setIsOpen((currentValue) => !currentValue);
-          }}
+        <span className="catalog-filter-select__icon" aria-hidden="true">{icon}</span>
+        <span id={`${id}-value`} className="catalog-filter-select__value">{options[selectedIndex]?.label}</span>
+        <ChevronDown aria-hidden="true" className="catalog-filter-select__chevron" size={15} strokeWidth={2} />
+      </button>
+      {isOpen && position && dialog && createPortal(
+        <div
+          ref={menuRef}
+          id={listboxId}
+          role="listbox"
+          aria-labelledby={`${id}-label`}
+          className="catalog-filter-select__menu"
+          style={position}
+          onKeyDown={handleKeyDown}
         >
-          {icon}
-          <span className="field-dropdown__value" id={`${id}-value`}>
-            {selectedOption?.label}
-          </span>
-          <ChevronDown
-            aria-hidden="true"
-            className="field__chevron"
-            size={15}
-            strokeWidth={2}
-          />
-        </button>
-
-        {isOpen ? (
-          <div
-            aria-labelledby={`${id}-label`}
-            className="field-dropdown__menu"
-            id={listboxId}
-            role="listbox"
-          >
-            {options.map((option, index) => (
-              <button
-                key={option.value}
-                aria-selected={option.value === value}
-                className={`field-dropdown__option ${
-                  index === activeIndex ? "field-dropdown__option--active" : ""
-                } ${
-                  option.value === value
-                    ? "field-dropdown__option--selected"
-                    : ""
-                }`}
-                id={`${listboxId}-option-${index}`}
-                role="option"
-                tabIndex={-1}
-                type="button"
-                onClick={() => selectOption(index)}
-                onMouseEnter={() => setActiveIndex(index)}
-              >
-                <span className="field-dropdown__option-label">
-                  {option.label}
-                </span>
-                {option.value === value ? (
-                  <Check
-                    aria-hidden="true"
-                    className="field-dropdown__option-check"
-                    size={14}
-                    strokeWidth={2.5}
-                  />
-                ) : null}
-              </button>
-            ))}
-          </div>
-        ) : null}
-      </div>
+          {options.map((option, index) => (
+            <button
+              key={option.value}
+              id={`${listboxId}-${index}`}
+              role="option"
+              aria-selected={option.value === value}
+              tabIndex={-1}
+              data-option-index={index}
+              className={`catalog-filter-select__option ${activeIndex === index ? "catalog-filter-select__option--active" : ""}`}
+              type="button"
+              onMouseDown={event => event.preventDefault()}
+              onMouseEnter={() => setActiveIndex(index)}
+              onClick={() => selectOption(index)}
+            >
+              <span>{option.label}</span>
+              <Check aria-hidden="true" size={15} strokeWidth={2} />
+            </button>
+          ))}
+        </div>, dialog,
+      )}
     </div>
   );
 };
@@ -395,13 +402,44 @@ export const ProblemCatalogPanel = ({
   onDifficultyChange,
   onPageChange,
   onPickRandomProblem,
-  onResetProgress,
   onSearchChange,
   onSelectProblem,
   onSortChange,
   onStatusChange,
   onToggleBookmark,
 }: ProblemCatalogPanelProps) => {
+  const [isFilterDrawerOpen, setIsFilterDrawerOpen] = useState(false);
+  const filterDrawerRef = useRef<HTMLDialogElement>(null);
+  const filterDrawerId = useId();
+  const filterDrawerTitleId = useId();
+  const activeFilterCount = [
+    filters.category !== "All",
+    filters.difficulty !== "All",
+    filters.status !== "all",
+    filters.sortBy !== "recommended",
+  ].filter(Boolean).length;
+
+  useEffect(() => {
+    const drawer = filterDrawerRef.current;
+    if (!isFilterDrawerOpen || !drawer) return;
+
+    const previousOverflow = document.body.style.overflow;
+    drawer.showModal();
+    document.body.style.overflow = "hidden";
+
+    return () => {
+      drawer.close();
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [isFilterDrawerOpen]);
+
+  const clearDrawerFilters = (): void => {
+    onCategoryChange("All");
+    onDifficultyChange("All");
+    onStatusChange("all");
+    onSortChange("recommended");
+  };
+
   const completionPercent =
     metrics.totalProblems === 0
       ? 0
@@ -463,54 +501,79 @@ export const ProblemCatalogPanel = ({
 
         <div className="catalog-head__side">
           <div className="catalog-actions">
-            <button
-              className="primary-action"
-              type="button"
-              onClick={onPickRandomProblem}
-            >
-              <Shuffle aria-hidden="true" size={15} strokeWidth={2} />
-              Random
-            </button>
-            {/*<button
-              className="secondary-action"
-              type="button"
-              onClick={onResetProgress}
-            >
-              <RotateCcw aria-hidden="true" size={15} strokeWidth={2} />
-              Reset
-            </button>*/}
-          </div>
-        </div>
-      </div>
-
-      <section
-        className="catalog-filters"
-        aria-label="Problem filters"
-        data-tour-target="library-filters"
-      >
-        <div className="catalog-filters__head">
-          <span>
-            <ListFilter aria-hidden="true" size={15} strokeWidth={2} />
-            Filters
-          </span>
-        </div>
-
-        <div className="catalog-filters__top">
-          <div className="filter-grid">
-            <label className="field">
-              <span>Search</span>
+            <label className="field catalog-search">
+              <span className="catalog-search__label">Search problems</span>
               <div className="field__control field__control--search">
                 <Search aria-hidden="true" size={15} strokeWidth={2} />
                 <input
                   type="search"
-                  placeholder="Search"
+                  placeholder="Search problems"
                   autoComplete="off"
                   value={filters.search}
                   onChange={handleSearchChange}
                 />
               </div>
             </label>
+            <button
+              aria-label="Pick a random problem"
+              className="primary-action catalog-actions__random"
+              title="Pick a random problem"
+              type="button"
+              onClick={onPickRandomProblem}
+            >
+              <Shuffle aria-hidden="true" size={17} strokeWidth={2} />
+            </button>
+            <button
+              aria-controls={filterDrawerId}
+              aria-expanded={isFilterDrawerOpen}
+              aria-haspopup="dialog"
+              className="secondary-action catalog-actions__filters"
+              data-tour-target="library-filters"
+              type="button"
+              onClick={() => setIsFilterDrawerOpen(true)}
+            >
+              <ListFilter aria-hidden="true" size={16} strokeWidth={2} />
+              Filters{activeFilterCount > 0 ? ` (${activeFilterCount})` : ""}
+            </button>
+          </div>
+        </div>
+      </div>
 
+      <dialog
+        ref={filterDrawerRef}
+        id={filterDrawerId}
+        aria-labelledby={filterDrawerTitleId}
+        aria-describedby={`${filterDrawerTitleId}-description`}
+        className="catalog-filter-drawer"
+        onCancel={(event) => {
+          event.preventDefault();
+          setIsFilterDrawerOpen(false);
+        }}
+        onClose={() => setIsFilterDrawerOpen(false)}
+        onClick={(event) => {
+          if (event.target !== event.currentTarget) return;
+          const bounds = event.currentTarget.getBoundingClientRect();
+          if (event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom) {
+            setIsFilterDrawerOpen(false);
+          }
+        }}
+      >
+        <header className="catalog-filter-drawer__header">
+          <div className="catalog-filter-drawer__heading">
+            <h2 id={filterDrawerTitleId} className="catalog-filter-drawer__title">Filters</h2>
+            <p id={`${filterDrawerTitleId}-description`}>Find your next practice problem.</p>
+          </div>
+          <button
+            aria-label="Close filters"
+            className="secondary-action catalog-filter-drawer__close"
+            type="button"
+            onClick={() => setIsFilterDrawerOpen(false)}
+          >
+            <X aria-hidden="true" size={19} strokeWidth={2} />
+          </button>
+        </header>
+        <section className="catalog-filter-drawer__body" aria-label="Problem filters">
+          <div className="catalog-filter-drawer__section">
             <FilterDropdown
               icon={<Folders aria-hidden="true" size={15} strokeWidth={2} />}
               id="category-filter"
@@ -519,68 +582,63 @@ export const ProblemCatalogPanel = ({
               value={filters.category}
               onChange={onCategoryChange}
             />
-
+          </div>
+          <div className="catalog-filter-drawer__section">
+            <fieldset className="catalog-filter-drawer__group">
+              <legend>Difficulty</legend>
+              <div className="catalog-filter-drawer__choices">
+                {difficultyLevels.map((level) => (
+                  <FilterChoice
+                    key={level}
+                    checked={filters.difficulty === level}
+                    count={level === "All" ? metrics.baseFilteredCount : difficultyCounts[level]}
+                    icon={difficultyIcons[level]}
+                    label={level}
+                    name={`${filterDrawerId}-difficulty`}
+                    value={level}
+                    onChange={() => onDifficultyChange(level)}
+                  />
+                ))}
+              </div>
+            </fieldset>
+          </div>
+          <div className="catalog-filter-drawer__section">
+            <fieldset className="catalog-filter-drawer__group">
+              <legend>Practice status</legend>
+              <div className="catalog-filter-drawer__choices catalog-filter-drawer__choices--status">
+                {statusOptions.map((status) => (
+                  <FilterChoice
+                    key={status.id}
+                    checked={filters.status === status.id}
+                    icon={statusIcons[status.id]}
+                    label={status.label}
+                    name={`${filterDrawerId}-status`}
+                    value={status.id}
+                    onChange={() => onStatusChange(status.id)}
+                  />
+                ))}
+              </div>
+            </fieldset>
+          </div>
+          <div className="catalog-filter-drawer__section">
             <FilterDropdown
-              icon={
-                <ArrowUpDown aria-hidden="true" size={15} strokeWidth={2} />
-              }
+              icon={<ArrowUpDown aria-hidden="true" size={15} strokeWidth={2} />}
               id="sort-filter"
-              label="Sort"
+              label="Sort by"
               options={sortOptions}
               value={filters.sortBy}
               onChange={onSortChange}
             />
           </div>
-
-          <button
-            className="secondary-action catalog-filters__clear"
-            type="button"
-            onClick={onClearFilters}
-          >
-            Clear
-          </button>
-        </div>
-
-        <div className="filter-groups">
-          <div className="filter-group">
-            <span className="filter-group__label">Difficulty</span>
-            <div className="pill-row">
-              {difficultyLevels.map((level) => (
-                <FilterPill
-                  key={level}
-                  active={filters.difficulty === level}
-                  count={
-                    level === "All"
-                      ? metrics.baseFilteredCount
-                      : difficultyCounts[level]
-                  }
-                  color={difficultyColors[level]}
-                  icon={difficultyIcons[level]}
-                  label={level}
-                  onClick={() => onDifficultyChange(level)}
-                />
-              ))}
-            </div>
+        </section>
+        <footer className="catalog-filter-drawer__footer">
+          <p role="status"><strong>{metrics.visibleCount}</strong> {metrics.visibleCount === 1 ? "problem matches" : "problems match"} your filters</p>
+          <div className="catalog-filter-drawer__actions">
+            <button className="secondary-action catalog-filter-drawer__reset" type="button" disabled={activeFilterCount === 0} onClick={clearDrawerFilters}>Clear filters</button>
+            <button className="primary-action" type="button" onClick={() => setIsFilterDrawerOpen(false)}>View results</button>
           </div>
-
-          <div className="filter-group">
-            <span className="filter-group__label">Status</span>
-            <div className="pill-row pill-row--muted">
-              {statusOptions.map((status) => (
-                <FilterPill
-                  key={status.id}
-                  active={filters.status === status.id}
-                  color={statusColors[status.id]}
-                  icon={statusIcons[status.id]}
-                  label={status.label}
-                  tone="muted"
-                  onClick={() => onStatusChange(status.id)}
-                />
-              ))}
-            </div>
-          </div>
-        </div>
-      </section>
+        </footer>
+      </dialog>
 
       <div className="problem-list" data-tour-target="library-problems">
         {paginatedProblems.length > 0 ? (

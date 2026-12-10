@@ -6,12 +6,9 @@ Email is **disabled by default**. Credentials belong only in the backend's secre
 
 | Event | Recipient | Behavior |
 | --- | --- | --- |
-| New beta request or re-request | Applicant and `EMAIL_ADMIN_TO` | Receipt explicitly says approval is pending; admin receives a review link. |
-| Beta approved | Applicant | Plus beta access notice; includes an end date when configured. |
-| Beta revoked | Applicant | Access-ended notice with a link to request again; separate paid access is unaffected. |
 | New issue/bug report | `EMAIL_SUPPORT_TO` (defaults to admin inbox) | Report reference, category, description, page and contact details. |
 
-Bug-report contact addresses are unverified and used only as Reply-To, never as an automatic delivery destination. Anonymous reporters receive the existing in-app confirmation, not an email receipt. Raw browser context is not included. Beta recipient addresses are snapshots of the account's contact email at the time of the event, not proof of identity or permission; missing/invalid addresses are recorded as skipped. The previously identified beta approval authorization issue must still be addressed before external launch.
+Bug-report contact addresses are unverified and used only as Reply-To, never as an automatic delivery destination. Anonymous reporters receive the existing in-app confirmation, not an email receipt. Raw browser context is not included. Beta applications and approval APIs are retired. Historical queued beta events are skipped with reason `beta_flow_retired` and cannot generate invitations or approval messages.
 
 This flow does not send marketing messages, password-reset/verification mail (Auth0 owns those), automatic expiry reminders, or issue-resolution notices (there is no resolution workflow yet).
 
@@ -30,7 +27,7 @@ SMTP_PASSWORD=<application-specific password from secret settings>
 EMAIL_FROM=<mailbox or allowed alias>
 EMAIL_FROM_NAME=System Design Park
 EMAIL_REPLY_TO=<support mailbox>
-EMAIL_ADMIN_TO=<beta review inbox>
+EMAIL_ADMIN_TO=<operations inbox>
 EMAIL_SUPPORT_TO=<bug report inbox>
 FRONTEND_BASE_URL=https://your-app.example.com
 ```
@@ -39,15 +36,15 @@ FRONTEND_BASE_URL=https://your-app.example.com
 
 4. Run `npm run email:verify` from `backend`. This checks SMTP connectivity and authentication **without sending email**. It does not prove that Zoho permits the chosen sender alias or that mail reaches an inbox.
 5. Start/restart the API normally (`npm run build && npm start`). When enabled, the API runs the outbox worker. No separate cron service is needed on an always-running Node server. Request-scoped/serverless runtimes that suspend background work need a continuously running worker before delivery can be relied on.
-6. With a controlled test account, exercise request → approval → revoke → re-request and submit a bug report. Check received messages, sender/Reply-To, links, spam placement, and the outbox. SMTP acceptance is not proof of inbox delivery; bounces arrive at your Zoho mailbox.
+6. Submit a controlled bug report to verify support delivery. Check received messages, sender/Reply-To, links, spam placement, and the outbox. SMTP acceptance is not proof of inbox delivery; bounces arrive at your Zoho mailbox.
 
 ## Reliability and operations
 
-Database triggers write the event in the **same transaction** as the beta state change or issue report. SMTP is never called inside an API request. Repeated edits/approve/revoke calls do not create new events; re-requests do. Applying the migration starts queuing even while `EMAIL_ENABLED=false`; enabling delivery later drains the backlog. There is no SMTP dependency for saving a request or report.
+Database triggers write each issue-report event in the **same transaction** as the report. SMTP is never called inside an API request. Applying the migration starts queuing even while `EMAIL_ENABLED=false`; enabling delivery later drains the backlog. There is no SMTP dependency for saving a report.
 
-The worker attempts up to five messages per 15-second poll per API process. Database leases prevent simultaneous claims, recover abandoned jobs after five minutes, and protect against stale workers updating reclaimed jobs. Temporary failures retry with bounded backoff (1, 4, 16, then 60 minutes), up to five attempts. Permanent SMTP failures are marked failed. Shutdown waits for the active send before closing the database. Undelivered beta notices are skipped when their application cycle/state has been superseded or the approved access has expired.
+The worker attempts up to five messages per 15-second poll per API process. Database leases prevent simultaneous claims, recover abandoned jobs after five minutes, and protect against stale workers updating reclaimed jobs. Temporary failures retry with bounded backoff (1, 4, 16, then 60 minutes), up to five attempts. Permanent SMTP failures are marked failed. Shutdown waits for the active send before closing the database. All undelivered beta notices are skipped because that flow is retired.
 
-SMTP does not offer exactly-once delivery: a crash after Zoho accepts mail but before the database records success can cause a duplicate. A stable Message-ID is reused on retry; no exactly-once guarantee is made. A membership can also change after the worker's final state check, so the app remains the source of truth for access.
+SMTP does not offer exactly-once delivery: a crash after Zoho accepts mail but before the database records success can cause a duplicate. A stable Message-ID is reused on retry; no exactly-once guarantee is made.
 
 Monitor queue counts and oldest pending age, plus failed/skipped records:
 
@@ -76,4 +73,4 @@ The bug-report endpoint is public. This implementation prevents arbitrary-recipi
 
 `npm run test:email` runs configuration, TLS, template, local MIME-rendering, and fake-delivery worker tests. No SMTP credentials or `.env` file are read by tests and no real email is sent.
 
-Set `EMAIL_TEST_DATABASE_URL` explicitly to a **disposable PostgreSQL database** to additionally test the real migrations, domain repositories, transactional rollback, duplicate suppression, reapplication history, stale notices, retries and concurrent claims. The suite creates and removes its own randomly named schema and never reads the application's `DATABASE_URL`.
+Set `EMAIL_TEST_DATABASE_URL` explicitly to a **disposable PostgreSQL database** to additionally test the real migrations, domain repositories, transactional rollback, retired beta notices, support delivery, retries and concurrent claims. The suite creates and removes its own randomly named schema and never reads the application's `DATABASE_URL`.

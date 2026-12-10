@@ -216,11 +216,16 @@
 
 .catalog.panel,
 .detail.panel,
-.playground-studio.panel,
 .playground-page__topbar.panel,
 .playground.panel {
     border-color: transparent;
     background: var(--flow-surface);
+}
+
+.playground-studio.panel,
+:root[data-theme="dark"] .playground-studio.panel {
+    border-color: transparent;
+    background: transparent;
 }
 
 .catalog-filters,
@@ -814,7 +819,6 @@
 
 :root[data-theme="dark"] .catalog.panel,
 :root[data-theme="dark"] .detail.panel,
-:root[data-theme="dark"] .playground-studio.panel,
 :root[data-theme="dark"] .playground-page__topbar.panel,
 :root[data-theme="dark"] .playground.panel {
     border-color: transparent;
@@ -1808,6 +1812,9 @@
     gap: 8px;
     padding: 14px 16px;
     background: color-mix(in srgb, var(--surface-strong) 72%, transparent);
+    /* Keep the scrolling catalog out of the backdrop-blur rendering pass. */
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
 }
 
 .catalog-head {
@@ -2758,7 +2765,7 @@
 
 .problem-card:hover,
 .problem-card:focus-within {
-    transform: translateY(-2px);
+    transform: none;
     border-color: var(--flow-line-strong);
     box-shadow: 0 12px 28px rgba(0, 0, 0, 0.055);
 }

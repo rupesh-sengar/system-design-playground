@@ -15,20 +15,16 @@ Express + TypeScript backend for the System Design Platform. The AI stack uses D
 - `DELETE /v1/persistence/practice-sessions/:problemId`
 - `GET /v1/editorials/:problemId/:stageId`
 - `PUT /v1/editorials/:problemId/:stageId`
+- `GET /v1/billing/plans` (public)
 - `GET /v1/billing/me`
 - `POST /v1/billing/checkout-session`
 - `POST /v1/billing/verify-subscription`
 - `POST /v1/billing/customer-portal`
 - `POST /v1/billing/webhook`
-- `GET /v1/beta/waitlist/me`
-- `POST /v1/beta/waitlist`
-- `GET /v1/beta/waitlist/applications`
-- `POST /v1/beta/waitlist/:userId/approve`
-- `POST /v1/beta/waitlist/:userId/revoke`
 - `GET /v1/onboarding/me`
 - `PUT /v1/onboarding/me`
 
-`/v1/ai/*`, `/v1/persistence/*`, `/v1/editorials/*`, `/v1/billing/*`, `/v1/beta/*`, and `/v1/onboarding/*` expect a valid Auth0 bearer token when `AUTH0_DOMAIN` and `AUTH0_AUDIENCE` are configured. `POST /v1/billing/webhook` uses Razorpay webhook signature verification instead of Auth0. Editorial reads require `read:all` or `commitly:readall`; editorial writes require `create:all` or `commitly:writeall`. Beta approvals accept those write permissions or an exact email in `BETA_WAITLIST_APPROVER_EMAILS`; the access token must expose the email claim (plain or namespaced).
+`/v1/ai/*`, `/v1/persistence/*`, `/v1/editorials/*`, `/v1/billing/*`, and `/v1/onboarding/*` expect a valid Auth0 bearer token when `AUTH0_DOMAIN` and `AUTH0_AUDIENCE` are configured. `POST /v1/billing/webhook` uses Razorpay webhook signature verification instead of Auth0. Editorial reads require `read:all` or `commitly:readall`; editorial writes require `create:all` or `commitly:writeall`.
 
 ## Run locally
 
@@ -45,7 +41,7 @@ Persistent storage routes also require `DATABASE_URL`.
 
 ## Email notifications (Zoho Mail)
 
-Beta request/re-request receipts, approval and revocation notices, admin request alerts, and bug-report inbox alerts use a transactional PostgreSQL outbox and Zoho-compatible SMTP. Delivery is disabled by default; configure backend-only SMTP secrets and apply migration `022` before enabling it. The regular API process runs the background delivery worker.
+Bug-report inbox alerts use a transactional PostgreSQL outbox and Zoho-compatible SMTP. Delivery is disabled by default; configure backend-only SMTP secrets and apply migration `022` before enabling it. The regular API process runs the background delivery worker.
 
 See [email setup, supported events, retries and tests](src/modules/email/README.md). `npm run email:verify` checks SMTP authentication without sending a message; `npm run test:email` uses local/fake delivery only.
 
@@ -139,34 +135,27 @@ MONTHLY_AI_PRO_QUOTA=600
 
 AI hints and validations are quota-gated through `/v1/ai/*`. Free users use the free monthly quota; effective Plus and Pro access uses the configured quota for that tier.
 
-## Beta waitlist access
+## Public launch access
 
-Authenticated users can join through `POST /v1/beta/waitlist` and inspect their membership through `GET /v1/beta/waitlist/me`. The join body requires `role`, `experienceLevel`, and `primaryGoal`:
+Signup no longer requires an application or approval. New accounts receive the
+Free plan and its AI allowance. Plus and Pro checkout uses the existing
+Razorpay subscription flow, with prices and availability from
+`GET /v1/billing/plans`.
 
-```json
-{
-  "role": "software_engineer",
-  "experienceLevel": "mid",
-  "primaryGoal": "interview_preparation"
-}
-```
+All `/v1/beta/*` routes return `410` with code `BETA_RETIRED`, without executing
+authentication, application writes, grants, or email jobs. The old `BETA_*`
+settings no longer enable the flow. The legacy membership repository is
+read-only so existing complimentary Plus grants keep their original expiration
+and benefits. Pending, expired, and revoked applications do not unlock Plus.
+Admin overrides and active paid subscriptions still take precedence.
 
-Supported roles are `software_engineer`, `engineering_manager`, `student`, `product_manager`, and `other`. Supported experience levels are `learning`, `junior`, `mid`, `senior`, and `staff_plus`. Supported goals are `interview_preparation`, `skill_development`, `architecture_practice`, `team_training`, and `other`.
+Keep the existing schema and applied migrations. No data deletion or new
+migration is required for this release. Legacy queued beta emails are marked
+skipped; issue-report notifications continue through the existing worker.
 
-Joining is idempotent, binds the membership to the authenticated app user, and creates a stable pending membership without granting Plus access. A repeat submission updates application details while the membership remains pending. After revocation, a new submission archives the previous access cycle and creates a fresh pending request; it never auto-approves or extends access.
-
-Both endpoints return `{ data: { account, membership } }`. `membership` is `null` before joining; otherwise it includes `role`, `experienceLevel`, `primaryGoal`, approval, join, and access timestamps plus a `pending`, `active`, `expired`, or `revoked` status. Application details can be `null` for memberships created before migration 019. Access timestamps are `null` while pending.
-
-An authenticated administrator with `create:all`, `commitly:writeall`, or an email in `BETA_WAITLIST_APPROVER_EMAILS` can list pending applications and active grants through `GET /v1/beta/waitlist/applications`, approve an existing membership through `POST /v1/beta/waitlist/:userId/approve`, and revoke an approved grant through `POST /v1/beta/waitlist/:userId/revoke`. Approval and revocation record the acting administrator internally. Both operations are idempotent; approval starts access once and never extends an existing grant. Active beta accounts report an effective `plus` tier with `source: "beta"` and `isPaid: false`.
-
-```bash
-BETA_WAITLIST_ENABLED=true
-BETA_WAITLIST_APPROVER_EMAILS=rupeshsengar7198@gmail.com
-# Optional. Access begins at approval; leave unset for the beta duration.
-BETA_PLUS_ACCESS_DAYS=30
-```
-
-Joining never approves or extends a membership. Repeated approval leaves active or expired grants unchanged, while revoked grants cannot be approved directly. The user must submit a new pending request first. Revocation immediately removes beta-derived entitlements but does not affect a separate paid subscription or admin override. Effective access is resolved in this order: an admin plan override, an active paid subscription, an approved active beta membership, then the default billing account.
+Run `npm run test:launch` for retired-endpoint and entitlement regressions, and
+`npm run test:email` for notification tests. No real payment or SMTP delivery is
+performed by these suites.
 
 ## AI provider
 

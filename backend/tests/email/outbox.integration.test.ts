@@ -12,7 +12,7 @@ import { IssueReportRepository } from "../../src/modules/issue-reports/issue-rep
 // Never read DATABASE_URL or load .env. This suite requires an explicitly supplied
 // disposable test database and creates its own randomly named schema.
 const testUrl = process.env.EMAIL_TEST_DATABASE_URL;
-test("PostgreSQL email outbox lifecycle and delivery leases", { skip: !testUrl }, async (t) => {
+test("PostgreSQL support outbox, legacy beta jobs, and delivery leases", { skip: !testUrl }, async (t) => {
   const schema = `email_test_${randomUUID().replaceAll("-", "")}`;
   const pool = new Pool({ connectionString: testUrl });
   const url = new URL(testUrl!);
@@ -25,78 +25,49 @@ test("PostgreSQL email outbox lifecycle and delivery leases", { skip: !testUrl }
       "021_beta_waitlist_rerequest_history", "022_transactional_email_outbox"]) {
       await database.query(await readFile(new URL(`../../db/migrations/${migration}.sql`, import.meta.url), "utf8"));
     }
-    const users = await database.query<{ id: string }>(`
-      insert into app_users (auth_subject, email) values
-      ('applicant', 'applicant@example.com'), ('admin', 'admin@example.com') returning id
+    const user = await database.query<{ id: string }>(`
+      insert into app_users (auth_subject, email) values ('legacy-member', 'member@example.com') returning id
     `);
-    const applicant = users.rows[0]!.id;
-    const admin = users.rows[1]!.id;
-    const beta = new BetaWaitlistRepository(database);
+    const userId = user.rows[0]!.id;
+    const legacy = new BetaWaitlistRepository(database);
     const outbox = new EmailOutboxRepository(database);
-    const input = { role: "software_engineer", experienceLevel: "senior", primaryGoal: "skill_development" } as const;
     const count = async () => Number((await database.query<{ count: string }>("select count(*) from email_outbox")).rows[0]!.count);
 
-    await t.test("joining queues user and admin notices; editing does not duplicate", async () => {
-      assert.equal((await beta.join(applicant, input)).membership.status, "pending");
+    await t.test("old request jobs are retained for audit but cannot be delivered", async () => {
+      // Seed historical state directly; the public application API no longer writes it.
+      await database.query("insert into beta_waitlist_memberships (user_id) values ($1)", [userId]);
+      assert.equal((await legacy.findByUserId(userId))!.status, "pending");
       assert.equal(await count(), 2);
-      await beta.join(applicant, { ...input, experienceLevel: "mid" });
-      assert.equal(await count(), 2);
-    });
-
-    await t.test("concurrent workers claim distinct jobs; approval supersedes queued requests", async () => {
       const [first, second] = await Promise.all([outbox.claim(), outbox.claim()]);
       assert.ok(first && second);
       assert.notEqual(first.id, second.id);
-      assert.equal(await outbox.isCurrent(first), true);
-      assert.equal(await outbox.claim(), null);
-      await beta.approve({ userId: applicant, approvedByUserId: admin, plusAccessDays: null });
-      await beta.approve({ userId: applicant, approvedByUserId: admin, plusAccessDays: null });
-      assert.equal(await count(), 3);
       assert.equal(await outbox.isCurrent(first), false);
-      await outbox.finish(first, "skipped", "superseded_beta_state");
-      await outbox.finish(second, "skipped", "superseded_beta_state");
+      assert.equal(await outbox.isCurrent(second), false);
+      await outbox.finish(first, "skipped", "beta_flow_retired");
+      await outbox.finish(second, "skipped", "beta_flow_retired");
+      assert.equal(await outbox.claim(), null);
     });
 
-    await t.test("retry backoff, revocation and re-request preserve correct event boundaries", async () => {
+    await t.test("existing grants remain readable while old approval mail is skipped", async () => {
+      await database.query(`update beta_waitlist_memberships
+        set approved_at = now(), access_starts_at = now() where user_id = $1`, [userId]);
+      assert.equal((await legacy.findByUserId(userId))!.status, "active");
       const approval = (await outbox.claim())!;
       assert.equal(approval.kind, "beta.approved");
-      assert.equal(await outbox.isCurrent(approval), true);
-      await outbox.fail(approval, "smtp_451", false);
-      assert.equal(await outbox.claim(), null);
-      await database.query("update email_outbox set available_at = now() where id = $1", [approval.id]);
-      const retry = (await outbox.claim())!;
-      assert.equal(retry.attempts, 2);
-      await beta.revoke({ userId: applicant, revokedByUserId: admin });
-      await beta.revoke({ userId: applicant, revokedByUserId: admin });
-      assert.equal(await count(), 4);
-      assert.equal(await outbox.isCurrent(retry), false);
-      await outbox.finish(retry, "skipped");
-      const revoke = (await outbox.claim())!;
-      assert.equal(revoke.kind, "beta.revoked");
-      assert.equal(await outbox.isCurrent(revoke), true);
-      await beta.join(applicant, input);
-      assert.equal(await count(), 6);
-      assert.equal(await outbox.isCurrent(revoke), false);
-      await outbox.finish(revoke, "skipped");
-      const history = await database.query("select * from beta_waitlist_membership_history");
-      assert.equal(history.rows.length, 1);
-      const reapplications = await database.query("select * from email_outbox where payload->>'reapplication' = 'true'");
-      assert.equal(reapplications.rows.length, 2);
-      await beta.join(applicant, input);
-      assert.equal(await count(), 6);
+      assert.equal(await outbox.isCurrent(approval), false);
+      await outbox.finish(approval, "skipped", "beta_flow_retired");
     });
 
-    await t.test("a failed domain transaction rolls back queued email too", async () => {
+    await t.test("a failed report transaction rolls back its email too", async () => {
       const before = await count();
       await assert.rejects(database.withTransaction(async (client) => {
-        await client.query(`update beta_waitlist_memberships set approved_at = now(), access_starts_at = now() where user_id = $1`, [applicant]);
+        await client.query("insert into issue_reports (title, description) values ('Rollback report', 'Test description')");
         throw new Error("rollback-test");
       }), /rollback-test/);
       assert.equal(await count(), before);
-      assert.equal((await beta.findByUserId(applicant))!.status, "pending");
     });
 
-    await t.test("bug reports queue an admin-only alert without browser context", async () => {
+    await t.test("bug reports still queue support alerts, with retries and no browser context", async () => {
       const report = await new IssueReportRepository(database).create({
         category: "bug", title: "Test report", description: "A test bug description",
         reporterEmail: "unverified@example.com", browserContext: { sensitive: "exclude-me" },
@@ -106,9 +77,19 @@ test("PostgreSQL email outbox lifecycle and delivery leases", { skip: !testUrl }
       assert.equal(result.rows[0].audience, "admin");
       assert.equal(result.rows[0].recipient_email, null);
       assert.ok(!JSON.stringify(result.rows[0].payload).includes("exclude-me"));
+      const message = (await outbox.claim())!;
+      assert.equal(message.kind, "issue.reported");
+      assert.equal(await outbox.isCurrent(message), true);
+      await outbox.fail(message, "smtp_451", false);
+      assert.equal(await outbox.claim(), null);
+      await database.query("update email_outbox set available_at = now() where id = $1", [message.id]);
+      const retry = (await outbox.claim())!;
+      assert.equal(retry.attempts, 2);
+      await outbox.finish(retry, "sent");
     });
 
-    await t.test("expired leases recover; old workers cannot finalize reclaimed jobs; retries are bounded", async () => {
+    await t.test("expired leases recover; stale workers cannot finalize jobs; retries are bounded", async () => {
+      await new IssueReportRepository(database).create({ category: "bug", title: "Lease test", description: "Lease recovery test" });
       const message = (await outbox.claim())!;
       await database.query("update email_outbox set locked_at = now() - interval '6 minutes' where id = $1", [message.id]);
       const recovered = (await outbox.claim())!;

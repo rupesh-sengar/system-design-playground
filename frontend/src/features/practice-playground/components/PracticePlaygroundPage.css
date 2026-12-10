@@ -19,6 +19,7 @@
 }
 
 .playground-studio.panel {
+    padding: 0;
     /* Keep expanded fixed panels anchored to the viewport, not this panel. */
     backdrop-filter: none;
 }

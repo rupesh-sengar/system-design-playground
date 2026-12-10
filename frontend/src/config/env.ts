@@ -4,10 +4,9 @@ export interface FrontendFeatureFlags {
   aiReview: boolean;
   analytics: boolean;
   auth: boolean;
-  betaWaitlist: boolean;
   billing: boolean;
-  developmentNotice: boolean;
   onboarding: boolean;
+  pricing: boolean;
 }
 
 interface FrontendAuth0Config {
@@ -98,15 +97,8 @@ const buildConfig = (): FrontendConfig => {
         false,
       ),
       auth: getBooleanEnvValue(import.meta.env.VITE_ENABLE_AUTH, true),
-      betaWaitlist: getBooleanEnvValue(
-        import.meta.env.VITE_ENABLE_BETA_WAITLIST,
-        true,
-      ),
       billing: getBooleanEnvValue(import.meta.env.VITE_ENABLE_BILLING, true),
-      developmentNotice: getBooleanEnvValue(
-        import.meta.env.VITE_ENABLE_DEVELOPMENT_NOTICE,
-        true,
-      ),
+      pricing: getBooleanEnvValue(import.meta.env.VITE_ENABLE_PRICING, false),
       onboarding: getBooleanEnvValue(
         import.meta.env.VITE_ENABLE_ONBOARDING,
         true,

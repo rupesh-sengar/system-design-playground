@@ -18,6 +18,7 @@ declare global {
   interface Window {
     Razorpay?: new (
       options: RazorpayCheckoutOptions & {
+        modal?: { ondismiss: () => void };
         handler: (response: RazorpayPaymentResponse) => void;
       },
     ) => RazorpayCheckoutInstance;

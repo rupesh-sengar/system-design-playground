@@ -1,31 +1,47 @@
 import {
-  BadgeCheck,
-  BookOpenCheck,
+  Bug,
+  ChevronRight,
   CircleUserRound,
-  Clock3,
+  Gauge,
+  LifeBuoy,
   LogIn,
   LogOut,
+  Settings,
   Sparkles,
+  SunMoon,
   UserPlus,
   X,
 } from "lucide-react";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { frontendConfig } from "@/config/env";
+import {
+  type KeyboardEvent as ReactKeyboardEvent,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useGetBillingAccountQuery } from "@/features/billing/api/billingApi";
+import { ThemeModeControl } from "@/features/theme/components/ThemeModeControl";
 import { useAppAuth } from "../app-auth";
 import { useBackendHealth } from "../hooks/useBackendHealth";
 import "./auth-session-control.css";
+import "./profile-dropdown.css";
 
 interface AuthSessionControlProps {
+  activeAccountSection?: string | null;
   onOpenAccount?: () => void;
-  onOpenBetaApprovals?: () => void;
-  onOpenBetaWaitlist?: () => void;
   onOpenGuide?: () => void;
+  onOpenPersonalization?: () => void;
+  onOpenPricing?: () => void;
+  onOpenSettings?: () => void;
+  onOpenReport?: () => void;
   showGuestSignupPrompt?: boolean;
 }
 
 const GUEST_SIGNUP_PROMPT_DISMISSED_KEY =
   "system-design-lab.guest-signup-prompt.dismissed.v1";
+const MENU_ITEM_SELECTOR = '[role="menuitem"]:not(:disabled), [role="menuitemradio"]:not(:disabled)';
 
 const hasDismissedGuestSignupPrompt = (): boolean => {
   if (typeof window === "undefined") {
@@ -102,10 +118,13 @@ const isEmailVerificationNotice = (message: string | null): boolean => {
 };
 
 export const AuthSessionControl = ({
+  activeAccountSection,
   onOpenAccount,
-  onOpenBetaApprovals,
-  onOpenBetaWaitlist,
   onOpenGuide,
+  onOpenPersonalization,
+  onOpenPricing,
+  onOpenSettings,
+  onOpenReport,
   showGuestSignupPrompt = false,
 }: AuthSessionControlProps) => {
   const {
@@ -135,15 +154,14 @@ export const AuthSessionControl = ({
   const rootRef = useRef<HTMLDivElement | null>(null);
   const profileMenuId = useId();
   const profileTriggerRef = useRef<HTMLButtonElement | null>(null);
-  const isBetaWaitlistEnabled = frontendConfig.features.betaWaitlist;
-  const arePlanFeaturesEnabled =
-    frontendConfig.features.billing || isBetaWaitlistEnabled;
+  const menuRef = useRef<HTMLDivElement | null>(null);
+  const initialMenuFocusRef = useRef<"first" | "last">("first");
   const {
     data: billingAccount,
     error: billingError,
     isFetching: isBillingFetching,
   } = useGetBillingAccountQuery(undefined, {
-    skip: !arePlanFeaturesEnabled || !isApiAuthReady,
+    skip: !isApiAuthReady,
   });
   const displayName = userName ?? userEmail ?? "Signed in";
   const pendingDisplayName = userName ?? userEmail ?? "Pending account";
@@ -151,43 +169,11 @@ export const AuthSessionControl = ({
     () => buildInitials(userName ?? userEmail),
     [userEmail, userName],
   );
-  const isBetaAccess = billingAccount?.plan.source === "beta";
-  const betaWaitlistStatus = billingAccount?.betaAccess?.status;
-  const isBetaWaitlistPending = betaWaitlistStatus === "pending";
-  const hasPaidPremiumAccess = Boolean(
-    billingAccount?.plan.isPaid && billingAccount.plan.tier !== "free",
-  );
-  const waitlistControlLabel = isBillingFetching
-    ? "Beta access"
+  const accountTypeLabel = isBillingFetching && !billingAccount
+    ? "Loading plan…"
     : billingError
-      ? "Beta status"
-    : isBetaAccess
-      ? "Beta Plus"
-      : isBetaWaitlistPending
-        ? "Waitlist pending"
-        : betaWaitlistStatus === "expired"
-          ? "Beta expired"
-          : betaWaitlistStatus === "revoked"
-            ? "Beta status"
-        : hasPaidPremiumAccess
-          ? "Plan active"
-          : "Join waitlist";
-  const waitlistControlTone = isBetaAccess || hasPaidPremiumAccess
-    ? "active"
-    : isBetaWaitlistPending
-      ? "pending"
-      : "join";
-  const accountTypeLabel = !arePlanFeaturesEnabled
-    ? "Account"
-    : isBillingFetching
-      ? "Loading"
-      : billingError
-        ? "Unavailable"
-        : isBetaAccess
-          ? "Beta · Plus"
-          : isBetaWaitlistPending
-            ? "Waitlist pending"
-            : formatPlanLabel(billingAccount?.plan.tier ?? "free");
+      ? "Plan unavailable"
+      : formatPlanLabel(billingAccount?.plan.tier ?? "free");
   const backendStatusTone = getBackendStatusTone(status);
   const backendStatusLabel =
     backendStatusTone === "connected"
@@ -215,7 +201,6 @@ export const AuthSessionControl = ({
   const isEmailVerificationPending = isEmailVerificationNotice(authError);
   const shouldShowGuestSignupPrompt =
     showGuestSignupPrompt &&
-    !isBetaWaitlistEnabled &&
     !isGuestSignupPromptDismissed;
 
   const dismissGuestSignupPrompt = (): void => {
@@ -227,6 +212,91 @@ export const AuthSessionControl = ({
       // The prompt can still hide for this render if session storage is unavailable.
     }
   };
+
+  const openMenuFromKeyboard = (
+    event: ReactKeyboardEvent<HTMLButtonElement>,
+  ): void => {
+    if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+    event.preventDefault();
+    initialMenuFocusRef.current = event.key === "ArrowUp" ? "last" : "first";
+    setIsMenuOpen(true);
+    if (isMenuOpen) {
+      const items = menuRef.current?.querySelectorAll<HTMLButtonElement>(
+        MENU_ITEM_SELECTOR,
+      );
+      (event.key === "ArrowUp" ? items?.[items.length - 1] : items?.[0])?.focus();
+    }
+  };
+
+  const handleMenuKeyDown = (
+    event: ReactKeyboardEvent<HTMLDivElement>,
+  ): void => {
+    if (event.key === "Tab") {
+      window.setTimeout(() => setIsMenuOpen(false), 0);
+      return;
+    }
+    if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
+    event.preventDefault();
+    const items = Array.from(
+      menuRef.current?.querySelectorAll<HTMLButtonElement>(MENU_ITEM_SELECTOR) ?? [],
+    );
+    const current = items.indexOf(document.activeElement as HTMLButtonElement);
+    const next = event.key === "Home"
+      ? 0
+      : event.key === "End"
+        ? items.length - 1
+        : (current + (event.key === "ArrowDown" ? 1 : -1) + items.length) % items.length;
+    items[next]?.focus();
+  };
+
+  const selectMenuAction = (action: () => void): void => {
+    setIsMenuOpen(false);
+    action();
+  };
+
+  const renderThemeSelector = () => (
+    <div className="profile-dropdown__theme">
+      <span className="profile-dropdown__theme-label">
+        <SunMoon aria-hidden="true" size={18} strokeWidth={1.7} />
+        Theme
+      </span>
+      <ThemeModeControl />
+    </div>
+  );
+
+  const renderReportAction = () => onOpenReport ? (
+    <button
+      className="profile-dropdown__item"
+      role="menuitem"
+      tabIndex={-1}
+      type="button"
+      onClick={() => selectMenuAction(onOpenReport)}
+    >
+      <Bug aria-hidden="true" size={18} strokeWidth={1.7} />
+      Report an issue
+    </button>
+  ) : null;
+
+  useLayoutEffect(() => {
+    const menu = menuRef.current;
+    const root = rootRef.current;
+    if (!isMenuOpen || !menu || !root) return;
+
+    const positionMenu = (): void => {
+      menu.style.right = "0px";
+      const { left, right } = menu.getBoundingClientRect();
+      if (left < 12) menu.style.right = `${left - 12}px`;
+      else if (right > window.innerWidth - 12) {
+        menu.style.right = `${right - window.innerWidth + 12}px`;
+      }
+      const menuTop = root.getBoundingClientRect().top + menu.offsetTop;
+      menu.style.maxHeight = `${Math.max(0, window.innerHeight - menuTop - 12)}px`;
+    };
+
+    positionMenu();
+    window.addEventListener("resize", positionMenu);
+    return () => window.removeEventListener("resize", positionMenu);
+  }, [isMenuOpen]);
 
   useEffect(() => {
     if (!isAuthenticated && !isEmailVerificationPending) {
@@ -252,24 +322,28 @@ export const AuthSessionControl = ({
       }
     };
 
+    const handleFocusIn = (event: FocusEvent): void => {
+      if (!rootRef.current?.contains(event.target as Node)) {
+        setIsMenuOpen(false);
+      }
+    };
+
+    const menuItems = menuRef.current?.querySelectorAll<HTMLButtonElement>(MENU_ITEM_SELECTOR);
+    const firstItem = initialMenuFocusRef.current === "last"
+      ? menuItems?.[menuItems.length - 1]
+      : menuItems?.[0];
+    firstItem?.focus();
+
     window.addEventListener("pointerdown", handlePointerDown);
     window.addEventListener("keydown", handleKeyDown);
+    window.addEventListener("focusin", handleFocusIn);
 
     return () => {
       window.removeEventListener("pointerdown", handlePointerDown);
       window.removeEventListener("keydown", handleKeyDown);
+      window.removeEventListener("focusin", handleFocusIn);
     };
   }, [isMenuOpen]);
-
-  if (!isConfigured) {
-    return (
-      <div className="session-nav">
-        <span className="session-nav__notice session-nav__notice--warning">
-          Auth unavailable
-        </span>
-      </div>
-    );
-  }
 
   if (!isAuthenticated && isEmailVerificationPending) {
     return (
@@ -278,11 +352,13 @@ export const AuthSessionControl = ({
           ref={profileTriggerRef}
           aria-controls={isMenuOpen ? profileMenuId : undefined}
           aria-expanded={isMenuOpen}
+          aria-haspopup="menu"
           aria-label="Open pending verification menu"
           className="session-nav__trigger"
           title="Email verification pending"
           type="button"
           onClick={() => setIsMenuOpen((current) => !current)}
+          onKeyDown={openMenuFromKeyboard}
         >
           <span className="session-nav__avatar">
             {userPicture ? (
@@ -303,10 +379,12 @@ export const AuthSessionControl = ({
 
         {isMenuOpen ? (
           <div
+            ref={menuRef}
             id={profileMenuId}
-            className="session-nav__menu"
+            className="profile-dropdown"
             aria-label="Pending verification menu"
-            role="group"
+            role="menu"
+            onKeyDown={handleMenuKeyDown}
           >
             <section className="session-nav__profile-summary">
               <span className="session-nav__profile-avatar">
@@ -337,8 +415,14 @@ export const AuthSessionControl = ({
               account.
             </p>
 
+            {renderThemeSelector()}
+            <div className="profile-dropdown__divider" role="separator" />
+            {renderReportAction()}
+
             <button
-              className="session-nav__menu-action session-nav__menu-action--danger"
+              className="profile-dropdown__item"
+              role="menuitem"
+              tabIndex={-1}
               type="button"
               onClick={() => {
                 setIsMenuOpen(false);
@@ -356,13 +440,14 @@ export const AuthSessionControl = ({
 
   if (!isAuthenticated) {
     return (
-      <div className="session-nav session-nav--guest">
+      <div ref={rootRef} className="session-nav session-nav--guest">
         <div className="session-nav__auth-actions">
           <button
             className="session-nav__signin"
-            disabled={isLoading}
+            disabled={isLoading || !isConfigured}
             type="button"
             onClick={() => {
+              setIsMenuOpen(false);
               void login();
             }}
           >
@@ -371,49 +456,86 @@ export const AuthSessionControl = ({
           </button>
           <button
             className="session-nav__signin session-nav__signin--signup"
-            disabled={isLoading}
+            disabled={isLoading || !isConfigured}
             type="button"
             onClick={() => {
               dismissGuestSignupPrompt();
-              if (isBetaWaitlistEnabled && onOpenBetaWaitlist) {
-                onOpenBetaWaitlist();
-                return;
-              }
-
+              setIsMenuOpen(false);
               void login({ intent: "signup" });
             }}
           >
-            {isBetaWaitlistEnabled ? (
-              <Sparkles aria-hidden="true" size={15} strokeWidth={2} />
-            ) : (
-              <UserPlus aria-hidden="true" size={15} strokeWidth={2} />
-            )}
-            {isLoading
-              ? "Loading..."
-              : isBetaWaitlistEnabled
-                ? "Join waitlist"
-                : "Sign up"}
+            <UserPlus aria-hidden="true" size={15} strokeWidth={2} />
+            {isLoading ? "Loading..." : "Sign up"}
           </button>
         </div>
+
+        <button
+          ref={profileTriggerRef}
+          aria-controls={isMenuOpen ? profileMenuId : undefined}
+          aria-expanded={isMenuOpen}
+          aria-haspopup="menu"
+          aria-label="Open preferences menu"
+          className="session-nav__trigger"
+          type="button"
+          onClick={() => {
+            initialMenuFocusRef.current = "first";
+            setIsMenuOpen((current) => !current);
+          }}
+          onKeyDown={openMenuFromKeyboard}
+        >
+          <CircleUserRound aria-hidden="true" size={22} strokeWidth={1.6} />
+        </button>
+
+        {isMenuOpen ? (
+          <div
+            ref={menuRef}
+            id={profileMenuId}
+            className="profile-dropdown"
+            aria-label="Preferences menu"
+            role="menu"
+            onKeyDown={handleMenuKeyDown}
+          >
+            {renderThemeSelector()}
+            <div className="profile-dropdown__divider" role="separator" />
+            {renderReportAction()}
+            <button
+              className="profile-dropdown__item"
+              disabled={isLoading || !isConfigured}
+              role="menuitem"
+              tabIndex={-1}
+              type="button"
+              onClick={() => {
+                dismissGuestSignupPrompt();
+                selectMenuAction(() => { void login({ intent: "signup" }); });
+              }}
+            >
+              <UserPlus aria-hidden="true" size={18} strokeWidth={1.7} />
+              Create a free account
+            </button>
+            <button
+              className="profile-dropdown__item"
+              disabled={isLoading || !isConfigured}
+              role="menuitem"
+              tabIndex={-1}
+              type="button"
+              onClick={() => selectMenuAction(() => { void login(); })}
+            >
+              <LogIn aria-hidden="true" size={18} strokeWidth={1.7} />
+              Sign in
+            </button>
+          </div>
+        ) : null}
 
         {shouldShowGuestSignupPrompt ? (
           <aside
             className="session-nav__signup-popout"
-            aria-label={
-              isBetaWaitlistEnabled
-                ? "Beta waitlist invitation"
-                : "Signup invitation"
-            }
+            aria-label="Signup invitation"
           >
             <span className="session-nav__signup-popout-title">
-              {isBetaWaitlistEnabled ? "Private beta waitlist" : "New here?"}
+              New here?
             </span>
             <button
-              aria-label={
-                isBetaWaitlistEnabled
-                  ? "Dismiss beta waitlist invitation"
-                  : "Dismiss signup invitation"
-              }
+              aria-label="Dismiss signup invitation"
               className="session-nav__signup-popout-close"
               type="button"
               onClick={dismissGuestSignupPrompt}
@@ -421,9 +543,7 @@ export const AuthSessionControl = ({
               <X aria-hidden="true" size={14} strokeWidth={2} />
             </button>
             <span className="session-nav__signup-popout-copy">
-              {isBetaWaitlistEnabled
-                ? "Join the waitlist. Approved members receive complimentary Plus access during the beta."
-                : "Create a free account to use AI feedback and start practicing."}
+              Create a free account to use AI feedback and start practicing.
             </span>
           </aside>
         ) : null}
@@ -433,32 +553,20 @@ export const AuthSessionControl = ({
 
   return (
     <div ref={rootRef} className="session-nav">
-      {isBetaWaitlistEnabled && onOpenBetaWaitlist ? (
-        <button
-          aria-haspopup="dialog"
-          className={`session-nav__waitlist session-nav__waitlist--${waitlistControlTone}`}
-          type="button"
-          onClick={onOpenBetaWaitlist}
-        >
-          {waitlistControlTone === "active" ? (
-            <BadgeCheck aria-hidden="true" size={15} strokeWidth={2} />
-          ) : waitlistControlTone === "pending" ? (
-            <Clock3 aria-hidden="true" size={15} strokeWidth={2} />
-          ) : (
-            <Sparkles aria-hidden="true" size={15} strokeWidth={2} />
-          )}
-          <span>{waitlistControlLabel}</span>
-        </button>
-      ) : null}
       <button
         ref={profileTriggerRef}
         aria-controls={isMenuOpen ? profileMenuId : undefined}
         aria-expanded={isMenuOpen}
+        aria-haspopup="menu"
         aria-label="Open profile menu"
         className="session-nav__trigger"
         title={`${backendStatusLabel}. ${backendStatusDetail}`}
         type="button"
-        onClick={() => setIsMenuOpen((current) => !current)}
+        onClick={() => {
+          initialMenuFocusRef.current = "first";
+          setIsMenuOpen((current) => !current);
+        }}
+        onKeyDown={openMenuFromKeyboard}
       >
         <span className="session-nav__avatar">{initials}</span>
         <span
@@ -469,31 +577,35 @@ export const AuthSessionControl = ({
 
       {isMenuOpen ? (
         <div
+          ref={menuRef}
           id={profileMenuId}
-          className="session-nav__menu"
+          className="profile-dropdown"
           aria-label="Profile menu"
-          role="group"
+          role="menu"
+          onKeyDown={handleMenuKeyDown}
         >
-          <section className="session-nav__menu-section">
-            <span className="session-nav__menu-label">Profile</span>
-            <strong>{displayName}</strong>
-            {userEmail && userEmail !== displayName ? <span>{userEmail}</span> : null}
-            <span
-              className={`session-nav__account-type ${
-                isBetaAccess
-                  ? "session-nav__account-type--beta"
-                  : isBetaWaitlistPending
-                    ? "session-nav__account-type--pending"
-                    : ""
-              }`}
-            >
-              {accountTypeLabel}
+          <button
+            className="profile-dropdown__identity"
+            disabled={!onOpenAccount}
+            role="menuitem"
+            tabIndex={-1}
+            title={userEmail ?? displayName}
+            type="button"
+            onClick={() => onOpenAccount && selectMenuAction(onOpenAccount)}
+          >
+            <span className="profile-dropdown__avatar" aria-hidden="true">
+              {userPicture ? <img alt="" src={userPicture} /> : initials}
             </span>
-          </section>
+            <span className="profile-dropdown__identity-copy">
+              <strong>{displayName}</strong>
+              <span>{accountTypeLabel}</span>
+            </span>
+            <ChevronRight className="profile-dropdown__chevron" aria-hidden="true" size={17} />
+          </button>
 
           {authNotice ? (
             <p
-              className={`session-nav__menu-note ${
+              className={`session-nav__menu-note profile-dropdown__notice ${
                 authError
                   ? "session-nav__menu-note--error"
                   : "session-nav__menu-note--warning"
@@ -503,60 +615,92 @@ export const AuthSessionControl = ({
             </p>
           ) : null}
 
-          <div className="session-nav__menu-divider" />
+          <div className="profile-dropdown__divider" role="separator" />
 
-          <div className="session-nav__menu-actions">
-            {onOpenBetaApprovals ? (
+          <div className="profile-dropdown__items" role="group" aria-label="Account">
+            {onOpenPricing ? (
               <button
-                className="session-nav__menu-action"
+                className="profile-dropdown__item"
+                role="menuitem"
+                tabIndex={-1}
                 type="button"
-                onClick={() => {
-                  setIsMenuOpen(false);
-                  onOpenBetaApprovals();
-                }}
+                onClick={() => selectMenuAction(onOpenPricing)}
               >
-                <BadgeCheck aria-hidden="true" size={16} strokeWidth={2} />
-                Beta approvals
+                <Sparkles aria-hidden="true" size={20} strokeWidth={1.7} />
+                {billingAccount?.plan.tier === "pro" ? "Manage plan" : "Upgrade plan"}
+              </button>
+            ) : null}
+            {onOpenPersonalization ? (
+              <button
+                aria-current={activeAccountSection === "learning" ? "page" : undefined}
+                className="profile-dropdown__item"
+                role="menuitem"
+                tabIndex={-1}
+                type="button"
+                onClick={() => selectMenuAction(onOpenPersonalization)}
+              >
+                <Gauge aria-hidden="true" size={20} strokeWidth={1.7} />
+                Personalization
               </button>
             ) : null}
             {onOpenAccount ? (
               <button
-                className="session-nav__menu-action"
+                aria-current={activeAccountSection === "profile" ? "page" : undefined}
+                className="profile-dropdown__item"
+                role="menuitem"
+                tabIndex={-1}
                 type="button"
-                onClick={() => {
-                  setIsMenuOpen(false);
-                  onOpenAccount();
-                }}
+                onClick={() => selectMenuAction(onOpenAccount)}
               >
-                <CircleUserRound aria-hidden="true" size={16} strokeWidth={2} />
-                Account
+                <CircleUserRound aria-hidden="true" size={20} strokeWidth={1.7} />
+                Profile
               </button>
             ) : null}
-            {onOpenGuide ? (
+            {onOpenSettings ? (
               <button
-                className="session-nav__menu-action"
+                aria-current={activeAccountSection === "plan" ? "page" : undefined}
+                className="profile-dropdown__item"
+                role="menuitem"
+                tabIndex={-1}
                 type="button"
-                onClick={() => {
-                  setIsMenuOpen(false);
-                  onOpenGuide();
-                }}
+                onClick={() => selectMenuAction(onOpenSettings)}
               >
-                <BookOpenCheck aria-hidden="true" size={16} strokeWidth={2} />
-                Guide
+                <Settings aria-hidden="true" size={20} strokeWidth={1.7} />
+                Settings
               </button>
             ) : null}
           </div>
 
-          <button
-            className="session-nav__menu-action session-nav__menu-action--danger"
-            type="button"
-            onClick={() => {
-              setIsMenuOpen(false);
-              logout();
-            }}
-          >
-            Sign out
-          </button>
+          {renderThemeSelector()}
+
+          <div className="profile-dropdown__divider" role="separator" />
+
+          <div className="profile-dropdown__items" role="group" aria-label="Help and session">
+            {onOpenGuide ? (
+              <button
+                className="profile-dropdown__item"
+                role="menuitem"
+                tabIndex={-1}
+                type="button"
+                onClick={() => selectMenuAction(onOpenGuide)}
+              >
+                <LifeBuoy aria-hidden="true" size={20} strokeWidth={1.7} />
+                Help
+                <ChevronRight className="profile-dropdown__chevron" aria-hidden="true" size={16} />
+              </button>
+            ) : null}
+            {renderReportAction()}
+            <button
+              className="profile-dropdown__item"
+              role="menuitem"
+              tabIndex={-1}
+              type="button"
+              onClick={() => selectMenuAction(logout)}
+            >
+              <LogOut aria-hidden="true" size={20} strokeWidth={1.7} />
+              Log out
+            </button>
+          </div>
         </div>
       ) : null}
     </div>

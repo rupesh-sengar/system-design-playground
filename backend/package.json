@@ -13,6 +13,7 @@
     "start": "node dist/server.js",
     "typecheck": "tsc --noEmit",
     "test:email": "node --import tsx --test tests/email/*.test.ts",
+    "test:launch": "node --import tsx --test tests/launch/*.test.ts",
     "email:verify": "node --import tsx src/scripts/verify-email.ts",
     "seed:stage-editorials": "tsx src/scripts/seed-stage-editorials.ts",
     "seed:judge-embeddings": "tsx src/scripts/seed-judge-reference-embeddings.ts"

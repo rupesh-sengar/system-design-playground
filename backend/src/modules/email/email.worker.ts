@@ -51,14 +51,18 @@ export class EmailWorker {
 
   async runOnce(): Promise<void> {
     if (!this.config.enabled) return;
-    // Conservative throughput for a beta mailbox. Database leases coordinate
+    // Bounded throughput for the support mailbox. Database leases coordinate
     // workers across API instances; no message bodies/addresses go into logs.
     for (let index = 0; index < 5; index += 1) {
       const message = await this.queue.claim();
       if (!message) return;
       try {
+        if (message.kind !== "issue.reported") {
+          await this.queue.finish(message, "skipped", "beta_flow_retired");
+          continue;
+        }
         if (!await this.queue.isCurrent(message)) {
-          await this.queue.finish(message, "skipped", "superseded_beta_state");
+          await this.queue.finish(message, "skipped", "superseded_event");
           continue;
         }
         const content = createEmailMessage(message, this.config, this.frontendBaseUrl);

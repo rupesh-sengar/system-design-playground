@@ -24,23 +24,10 @@ export const betaWaitlistPrimaryGoalSchema = z.enum([
   "other",
 ]);
 
-export const joinBetaWaitlistBodySchema = z.object({
-  role: betaWaitlistRoleSchema,
-  experienceLevel: betaWaitlistExperienceLevelSchema,
-  primaryGoal: betaWaitlistPrimaryGoalSchema,
-});
-
-export const approveBetaWaitlistParamsSchema = z.object({
-  userId: z.string().uuid(),
-});
-
 export type BetaWaitlistRole = z.infer<typeof betaWaitlistRoleSchema>;
 export type BetaWaitlistExperienceLevel = z.infer<
   typeof betaWaitlistExperienceLevelSchema
 >;
 export type BetaWaitlistPrimaryGoal = z.infer<
   typeof betaWaitlistPrimaryGoalSchema
->;
-export type JoinBetaWaitlistInput = z.infer<
-  typeof joinBetaWaitlistBodySchema
 >;

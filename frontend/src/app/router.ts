@@ -1,4 +1,6 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { frontendConfig } from "@/config/env";
+import { resolveLaunchPath as resolveLaunchRoutePath } from "./route-policy";
 
 export type AuthMode = "login" | "signup" | "reset-password";
 
@@ -8,9 +10,6 @@ export type AppRoute =
     }
   | {
       name: "account";
-    }
-  | {
-      name: "betaApprovals";
     }
   | {
       name: "library";
@@ -27,7 +26,7 @@ export type AppRoute =
     };
 
 const normalizePath = (path: string): string => {
-  const routePath = path.split("?")[0] ?? path;
+  const routePath = path.split(/[?#]/)[0] ?? path;
   const normalizedPath = routePath.startsWith("/")
     ? routePath
     : `/${routePath}`;
@@ -68,12 +67,6 @@ const parseRoute = (path: string): AppRoute => {
     };
   }
 
-  if (routePath === "/beta-approvals") {
-    return {
-      name: "betaApprovals",
-    };
-  }
-
   if (routePath === "/onboarding" || routePath === "/setup") {
     return {
       name: "onboarding",
@@ -108,8 +101,6 @@ export const buildLibraryRoute = (): string => "/problems";
 
 export const buildPricingRoute = (): string => "/pricing";
 
-export const buildBetaApprovalsRoute = (): string => "/beta-approvals";
-
 export const buildOnboardingRoute = (): string => "/onboarding";
 
 export const buildAccountRoute = (): string => "/account";
@@ -119,6 +110,31 @@ export const buildPlaygroundRoute = (problemId: string): string =>
 
 export const getCurrentRoutePath = (): string =>
   `${window.location.pathname}${window.location.search}`;
+
+export const scrollPageToTop = (): void => {
+  document.body.scrollTo(0, 0);
+};
+
+const PAGE_SCROLL_STATE = "systemDesignParkPageScroll";
+let scrollEntrySequence = 0;
+type PageScrollEntry = { id: string; top: number };
+
+const createScrollEntry = (): PageScrollEntry => ({
+  id: `${Date.now()}-${++scrollEntrySequence}`,
+  top: 0,
+});
+
+const getScrollEntry = (): PageScrollEntry => {
+  const entry = window.history.state?.[PAGE_SCROLL_STATE];
+  if (typeof entry?.id === "string" && typeof entry?.top === "number") {
+    return entry;
+  }
+  const nextEntry = createScrollEntry();
+  window.history.replaceState(
+    { ...window.history.state, [PAGE_SCROLL_STATE]: nextEntry }, document.title,
+  );
+  return nextEntry;
+};
 
 const getLegacyHashPath = (): string | null => {
   const { hash } = window.location;
@@ -132,8 +148,24 @@ const getLegacyHashPath = (): string | null => {
   return legacyPath || "/";
 };
 
+// Apply the same policy to direct visits, legacy hashes, and Auth0 return paths.
+const resolveLaunchPath = (path: string): string =>
+  resolveLaunchRoutePath(path, window.location.origin, frontendConfig.features.pricing);
+
 const getBrowserRoutePath = (): string =>
-  getLegacyHashPath() ?? getCurrentRoutePath();
+  resolveLaunchPath(
+    getLegacyHashPath() ?? getCurrentRoutePath() + window.location.hash,
+  );
+
+const replaceRetiredBetaPath = (): string => {
+  const currentPath = getCurrentRoutePath() + window.location.hash;
+  const nextPath = resolveLaunchPath(currentPath);
+
+  if (nextPath !== currentPath) {
+    window.history.replaceState(window.history.state, document.title, nextPath);
+  }
+  return nextPath;
+};
 
 const migrateLegacyHashPath = (): string => {
   const legacyPath = getLegacyHashPath();
@@ -160,28 +192,112 @@ export const useAppRoute = () => {
   const [route, setRoute] = useState<AppRoute>(() =>
     parseRoute(getBrowserRoutePath()),
   );
+  const scrollPositionsRef = useRef(new Map<string, number>());
+  const activeScrollEntryRef = useRef<string | null>(null);
+  const pendingScrollTopRef = useRef<number | null>(null);
+
+  useLayoutEffect(() => {
+    if (pendingScrollTopRef.current === null) return;
+    document.body.scrollTo(0, pendingScrollTopRef.current);
+    pendingScrollTopRef.current = null;
+  }, [route]);
 
   useEffect(() => {
     const handlePopState = (): void => {
+      migrateLegacyHashPath();
+      replaceRetiredBetaPath();
+      const entry = getScrollEntry();
+      activeScrollEntryRef.current = entry.id;
+      pendingScrollTopRef.current = scrollPositionsRef.current.get(entry.id) ?? entry.top;
       setRoute(parseRoute(getBrowserRoutePath()));
     };
 
-    setRoute(parseRoute(migrateLegacyHashPath()));
+    const rememberScroll = (): void => {
+      if (activeScrollEntryRef.current) {
+        scrollPositionsRef.current.set(activeScrollEntryRef.current, document.body.scrollTop);
+      }
+    };
+    const persistScroll = (): void => {
+      const entry = getScrollEntry();
+      window.history.replaceState({
+        ...window.history.state,
+        [PAGE_SCROLL_STATE]: { ...entry, top: document.body.scrollTop },
+      }, document.title);
+    };
+
+    const handlePageKey = (event: KeyboardEvent): void => {
+      if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
+      const target = event.target instanceof Element ? event.target : null;
+      if (!target || target.closest('[role="menu"]')) return;
+      const isPageRoot = target === document.body || target === document.documentElement;
+      if (!isPageRoot && !target.closest(".app-toolbar")) return;
+      if (getComputedStyle(document.body).overflowY === "hidden") return;
+
+      const page = document.body.clientHeight * 0.9;
+      let top = document.body.scrollTop;
+      switch (event.key) {
+        case "PageDown": top += page; break;
+        case "PageUp": top -= page; break;
+        case "ArrowDown": top += 40; break;
+        case "ArrowUp": top -= 40; break;
+        case "Home": top = 0; break;
+        case "End": top = document.body.scrollHeight; break;
+        case " ":
+          if (target.closest("button")) return;
+          top += event.shiftKey ? -page : page;
+          break;
+        default: return;
+      }
+      event.preventDefault();
+      document.body.scrollTo(0, top);
+    };
+
+    migrateLegacyHashPath();
+    replaceRetiredBetaPath();
+    handlePopState();
     window.addEventListener("popstate", handlePopState);
+    document.body.addEventListener("scroll", rememberScroll, { passive: true });
+    window.addEventListener("pagehide", persistScroll);
+    window.addEventListener("keydown", handlePageKey);
 
     return () => {
       window.removeEventListener("popstate", handlePopState);
+      document.body.removeEventListener("scroll", rememberScroll);
+      window.removeEventListener("pagehide", persistScroll);
+      window.removeEventListener("keydown", handlePageKey);
     };
   }, []);
 
-  const navigateTo = (path: string): void => {
-    if (path === getCurrentRoutePath()) {
-      return;
-    }
+  const navigateTo = useCallback(
+    (path: string, options: { replace?: boolean } = {}): void => {
+      const nextPath = resolveLaunchPath(path);
+      if (nextPath === getCurrentRoutePath() + window.location.hash) {
+        return;
+      }
 
-    window.history.pushState({}, document.title, path);
-    setRoute(parseRoute(path));
-  };
+      const currentEntry = getScrollEntry();
+      const currentScrollTop = document.body.scrollTop;
+      scrollPositionsRef.current.set(currentEntry.id, currentScrollTop);
+      window.history.replaceState({
+        ...window.history.state,
+        [PAGE_SCROLL_STATE]: { ...currentEntry, top: currentScrollTop },
+      }, document.title);
+
+      const nextEntry = createScrollEntry();
+
+      if (options.replace) {
+        window.history.replaceState(
+          { ...window.history.state, [PAGE_SCROLL_STATE]: nextEntry }, document.title, nextPath,
+        );
+      } else {
+        window.history.pushState({ [PAGE_SCROLL_STATE]: nextEntry }, document.title, nextPath);
+      }
+      activeScrollEntryRef.current = nextEntry.id;
+      pendingScrollTopRef.current = 0;
+      setRoute(parseRoute(getCurrentRoutePath()));
+    },
+    [],
+  );
 
   const goToLibrary = (): void => {
     navigateTo(buildLibraryRoute());
@@ -189,10 +305,6 @@ export const useAppRoute = () => {
 
   const goToPricing = (): void => {
     navigateTo(buildPricingRoute());
-  };
-
-  const goToBetaApprovals = (): void => {
-    navigateTo(buildBetaApprovalsRoute());
   };
 
   const goToOnboarding = (): void => {
@@ -214,7 +326,6 @@ export const useAppRoute = () => {
   return {
     route,
     goToAccount,
-    goToBetaApprovals,
     goToHome,
     goToLibrary,
     goToOnboarding,

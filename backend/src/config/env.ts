@@ -1,33 +1,6 @@
 import { z } from "zod";
 import { readEmailConfig, type EmailConfig } from "../modules/email/email.config.js";
 
-const optionalPositiveIntegerSchema = z.preprocess(
-  (value) =>
-    typeof value === "string" && value.trim() === "" ? undefined : value,
-  z.coerce.number().int().positive().max(36_500).optional(),
-);
-
-const booleanEnvironmentValueSchema = z.preprocess((value) => {
-  if (typeof value !== "string") {
-    return value;
-  }
-
-  const normalizedValue = value.trim().toLowerCase();
-
-  if (["1", "true", "yes", "on"].includes(normalizedValue)) {
-    return true;
-  }
-
-  if (["0", "false", "no", "off"].includes(normalizedValue)) {
-    return false;
-  }
-
-  return value;
-}, z.boolean());
-
-const DEFAULT_BETA_WAITLIST_APPROVER_EMAIL =
-  "rupeshsengar7198@gmail.com";
-
 const envSchema = z.object({
   AI_VALIDATION_PROVIDER: z
     .enum(["deepseek", "rule-engine"])
@@ -36,11 +9,6 @@ const envSchema = z.object({
   AUTH0_AUDIENCE: z.string().min(1).optional(),
   AUTH0_DOMAIN: z.string().min(1).optional(),
   AUTH0_REQUIRED_SCOPE: z.string().min(1).optional(),
-  BETA_PLUS_ACCESS_DAYS: optionalPositiveIntegerSchema,
-  BETA_WAITLIST_APPROVER_EMAILS: z
-    .string()
-    .default(DEFAULT_BETA_WAITLIST_APPROVER_EMAIL),
-  BETA_WAITLIST_ENABLED: booleanEnvironmentValueSchema.default(true),
   CORS_ORIGIN: z.string().min(1).default("http://localhost:5173"),
   DATABASE_URL: z.string().min(1).optional(),
   DEEPSEEK_API_KEY: z.string().min(1).optional(),
@@ -90,11 +58,6 @@ export type AppConfig = z.infer<typeof envSchema> & {
     isEnabled: boolean;
     issuerBaseUrl: string | null;
     requiredScopes: string[];
-  };
-  beta: {
-    approverEmails: string[];
-    isWaitlistEnabled: boolean;
-    plusAccessDays: number | null;
   };
   corsOrigins: string[];
   deepseek: {
@@ -215,14 +178,6 @@ export const getEnv = (): AppConfig => {
       isEnabled: Boolean(issuerBaseUrl && authAudience),
       issuerBaseUrl,
       requiredScopes,
-    },
-    beta: {
-      approverEmails: parsed.BETA_WAITLIST_APPROVER_EMAILS
-        .split(",")
-        .map((email) => email.trim().toLowerCase())
-        .filter(Boolean),
-      isWaitlistEnabled: parsed.BETA_WAITLIST_ENABLED,
-      plusAccessDays: parsed.BETA_PLUS_ACCESS_DAYS ?? null,
     },
     corsOrigins: resolveCorsOrigins(parsed),
     deepseek: {

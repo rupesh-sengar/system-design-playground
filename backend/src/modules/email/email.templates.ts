@@ -30,56 +30,22 @@ const render = (
 export const createEmailMessage = (
   message: QueuedEmail, config: EmailConfig, frontendBaseUrl: string,
 ): EmailMessage | null => {
+  if (message.kind !== "issue.reported") return null;
   const data = message.payload;
   // Never construct links from request Host headers, report paths, or user input.
   const base = new URL(frontendBaseUrl);
   if (!["http:", "https:"].includes(base.protocol) || base.username || base.password) {
     throw new Error("Invalid email application URL.");
   }
-  const to = normalizeEmailAddress(message.audience === "admin"
-    ? message.kind === "issue.reported" ? config.supportTo : config.adminTo
-    : message.recipient_email);
+  const to = normalizeEmailAddress(config.supportTo);
   if (!to) return null;
-  const statusAction = { label: "View status", url: new URL("/?waitlist=open", base).href };
 
-  switch (message.kind) {
-    case "beta.requested":
-      if (message.audience === "admin") {
-        return render(to, normalizeEmailAddress(data.email) ?? config.replyTo,
-          data.reapplication ? "New beta re-request" : "New beta request", [
-            `Applicant: ${field(data, "name")}\nEmail: ${field(data, "email")}`,
-            `Role: ${field(data, "role").replaceAll("_", " ")}\nExperience: ${field(data, "experienceLevel").replaceAll("_", " ")}\nGoal: ${field(data, "primaryGoal").replaceAll("_", " ")}`,
-            "This request needs manual approval. Contact details are supplied by the applicant.",
-          ], { label: "Review request", url: new URL("/beta-approvals", base).href });
-      }
-      return render(to, config.replyTo,
-        data.reapplication ? "Your new beta request is received" : "You're on the beta waitlist", [
-          "We've received your request. Access is subject to review and is not approved yet.",
-          "We'll email you when your request is approved. You can check its status in the app.",
-        ], statusAction);
-    case "beta.approved": {
-      const expiration = typeof data.accessExpiresAt === "string" ? new Date(data.accessExpiresAt) : null;
-      return render(to, config.replyTo, "Your beta access is approved", [
-        "Your beta request has been approved, with Plus features included during your beta access. No purchase is required.",
-        ...(expiration && Number.isFinite(expiration.getTime())
-          ? [`Beta access ends ${expiration.toISOString().replace("T", " ").replace(".000Z", " UTC")}.`]
-          : ["Beta access may be changed or ended during the beta period."]),
-        "Sign in to see your current access and start exploring.",
-      ], { label: "Open System Design Park", url: new URL("/", base).href });
-    }
-    case "beta.revoked":
-      return render(to, config.replyTo, "Your beta access has ended", [
-        "Your beta access has been revoked. Any separate paid subscription is unchanged.",
-        "You can submit a new request from the waitlist popup. A new request requires approval.",
-      ], statusAction);
-    case "issue.reported":
-      return render(to, normalizeEmailAddress(data.reporterEmail) ?? config.replyTo,
-        "New issue report", [
-          `Reference: ${field(data, "reportId")}\nCategory: ${field(data, "category")}`,
-          field(data, "title"), field(data, "description"),
-          `Page: ${field(data, "pagePath")}`,
-          `Contact: ${field(data, "reporterName")}\nEmail: ${field(data, "reporterEmail")}`,
-          "Contact details are unverified. Reply to this email to follow up when an address is provided.",
-        ]);
-  }
+  return render(to, normalizeEmailAddress(data.reporterEmail) ?? config.replyTo,
+    "New issue report", [
+      `Reference: ${field(data, "reportId")}\nCategory: ${field(data, "category")}`,
+      field(data, "title"), field(data, "description"),
+      `Page: ${field(data, "pagePath")}`,
+      `Contact: ${field(data, "reporterName")}\nEmail: ${field(data, "reporterEmail")}`,
+      "Contact details are unverified. Reply to this email to follow up when an address is provided.",
+    ]);
 };

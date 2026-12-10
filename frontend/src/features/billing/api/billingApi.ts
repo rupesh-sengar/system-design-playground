@@ -4,6 +4,7 @@ import { getApiErrorDetails, requestJson } from "@/shared/api/http";
 export type PlanTier = "free" | "plus" | "pro";
 export type BillingInterval = "monthly" | "yearly";
 
+// Historical grant metadata remains compatible with existing billing accounts.
 export type BetaAccessStatus = "active" | "expired" | "pending" | "revoked";
 export type BetaWaitlistRole =
   | "engineering_manager"

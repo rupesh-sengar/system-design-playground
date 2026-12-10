@@ -25,15 +25,7 @@ import "@/shared/ui/status-chips.css";
 import "./PracticePlaygroundPage.css";
 import { usePracticePlayground } from "../hooks/usePracticePlayground";
 import { createDefaultSession } from "../lib/session";
-import type {
-  PracticeProblem,
-  PracticeSessionStorageState,
-} from "../model/types";
-
-export type PlaygroundSaveStatus = Pick<
-  PracticeSessionStorageState,
-  "statusLabel" | "statusTone"
->;
+import type { PracticeProblem } from "../model/types";
 
 interface PracticePlaygroundPageProps {
   isPracticed: boolean;
@@ -42,7 +34,6 @@ interface PracticePlaygroundPageProps {
   onMarkPracticed: () => void;
   onMarkStarted: () => void;
   onOpenPricing: () => void;
-  onSaveStatusChange?: (status: PlaygroundSaveStatus) => void;
   onUnmarkStarted: () => void;
   problem: PracticeProblem | null;
 }
@@ -105,7 +96,6 @@ export const PracticePlaygroundPage = ({
   onMarkPracticed,
   onMarkStarted,
   onOpenPricing,
-  onSaveStatusChange,
   onUnmarkStarted,
   problem,
 }: PracticePlaygroundPageProps) => {
@@ -200,13 +190,6 @@ export const PracticePlaygroundPage = ({
     setIsSidebarExpanded(false);
     setIsGuideHintsOpen(false);
   }, [problem?.id]);
-
-  useEffect(() => {
-    onSaveStatusChange?.({
-      statusLabel: storage.statusLabel,
-      statusTone: storage.statusTone,
-    });
-  }, [onSaveStatusChange, storage.statusLabel, storage.statusTone]);
 
   useEffect(() => {
     const problemId = problem?.id ?? null;

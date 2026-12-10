@@ -1,6 +1,12 @@
-import { ArrowRight, Check, Minus, Sparkles } from "lucide-react";
-import { useMemo, useState } from "react";
-import { buildPricingRoute } from "@/app/router";
+import {
+  ArrowRight,
+  Check,
+  ChevronDown,
+  Minus,
+  ShieldCheck,
+} from "lucide-react";
+import { useRef, useState } from "react";
+import { frontendConfig } from "@/config/env";
 import { useAppAuth } from "@/features/auth/app-auth";
 import { trackEvent } from "@/shared/analytics/analytics";
 import { getApiErrorMessage } from "@/shared/api/http";
@@ -8,645 +14,433 @@ import {
   type BillingInterval,
   type BillingPlan,
   type BillingPlanPrice,
-  type PlanTier,
   useCreateCheckoutSessionMutation,
   useGetBillingAccountQuery,
   useGetBillingPlansQuery,
   useVerifyRazorpaySubscriptionMutation,
 } from "../api/billingApi";
 import "./PricingPage.css";
-
 interface PricingPageProps {
   onOpenAccount: () => void;
+  onStartLearning: () => void;
 }
-
-type PaidPlan = Exclude<PlanTier, "free">;
-
-type ComparisonCellTone =
-  | "available"
-  | "highlight"
-  | "limited"
-  | "neutral"
-  | "unavailable";
-
-type ComparisonCell = {
-  icon?: "check" | "minus";
-  label: string;
-  tone: ComparisonCellTone;
-};
-
-type ComparisonCells = Record<PlanTier, ComparisonCell>;
-
-type ComparisonRow = {
-  capability: string;
-  cells: ComparisonCells;
-};
-
-const yes = (): ComparisonCell => ({
-  icon: "check",
-  label: "Yes",
-  tone: "available",
-});
-
-const no = (): ComparisonCell => ({
-  icon: "minus",
-  label: "No",
-  tone: "unavailable",
-});
-
-const value = (
-  label: string,
-  tone: ComparisonCellTone = "neutral",
-): ComparisonCell => ({
-  label,
-  tone,
-});
-
-const RAZORPAY_CHECKOUT_SCRIPT_URL =
-  "https://checkout.razorpay.com/v1/checkout.js";
-
-let razorpayScriptPromise: Promise<void> | null = null;
-
-const loadRazorpayCheckout = async (): Promise<void> => {
-  if (window.Razorpay) {
-    return;
-  }
-
-  if (!razorpayScriptPromise) {
-    razorpayScriptPromise = new Promise((resolve, reject) => {
-      const existingScript = document.querySelector<HTMLScriptElement>(
-        `script[src="${RAZORPAY_CHECKOUT_SCRIPT_URL}"]`,
-      );
-
-      if (existingScript) {
-        existingScript.addEventListener("load", () => resolve(), {
-          once: true,
-        });
-        existingScript.addEventListener(
-          "error",
-          () => {
-            razorpayScriptPromise = null;
-            reject(new Error("Unable to load Razorpay Checkout."));
-          },
-          { once: true },
-        );
-        return;
-      }
-
+const formatMoney = (price: BillingPlanPrice) =>
+  new Intl.NumberFormat("en-IN", {
+    style: "currency",
+    currency: price.currency,
+    maximumFractionDigits: price.amountMinor % 100 ? 2 : 0,
+  }).format(price.amountMinor / 100);
+let scriptPromise: Promise<void> | null = null;
+const loadCheckout = async () => {
+  if (window.Razorpay) return;
+  if (!scriptPromise)
+    scriptPromise = new Promise<void>((resolve, reject) => {
       const script = document.createElement("script");
-
+      script.src = "https://checkout.razorpay.com/v1/checkout.js";
       script.async = true;
-      script.src = RAZORPAY_CHECKOUT_SCRIPT_URL;
-      script.addEventListener("load", () => resolve(), { once: true });
-      script.addEventListener(
-        "error",
-        () => {
-          razorpayScriptPromise = null;
-          reject(new Error("Unable to load Razorpay Checkout."));
-        },
-        { once: true },
-      );
+      script.onload = () => resolve();
+      script.onerror = () => {
+        scriptPromise = null;
+        script.remove();
+        reject(new Error("Checkout could not be loaded. Please try again."));
+      };
       document.body.appendChild(script);
     });
-  }
-
-  await razorpayScriptPromise;
+  await scriptPromise;
 };
-
-const isPaidPlan = (tier: PlanTier): tier is PaidPlan => tier !== "free";
-
-const createPlanCells = (
-  getCell: (tier: PlanTier) => ComparisonCell,
-): ComparisonCells => ({
-  free: getCell("free"),
-  plus: getCell("plus"),
-  pro: getCell("pro"),
-});
-
-const findPlanPrice = (
-  plan: BillingPlan | null,
-  interval: BillingInterval,
-): BillingPlanPrice | null =>
-  plan?.prices.find((price) => price.interval === interval) ?? null;
-
-const getPrimaryPlanPrice = (plan: BillingPlan): BillingPlanPrice | null =>
-  findPlanPrice(plan, "monthly") ?? plan.prices[0] ?? null;
-
-const getIntervalLabel = (interval: BillingInterval): string =>
-  interval === "monthly" ? "month" : "year";
-
-const formatMoney = (price: BillingPlanPrice): string =>
-  new Intl.NumberFormat("en-IN", {
-    currency: price.currency,
-    currencyDisplay: "code",
-    maximumFractionDigits: price.amountMinor % 100 === 0 ? 0 : 2,
-    style: "currency",
-  }).format(price.amountMinor / 100);
-
-const formatPlanPrice = (price: BillingPlanPrice): string =>
-  `${formatMoney(price)}/${getIntervalLabel(price.interval)}`;
-
-const formatPrimaryPlanPrice = (plan: BillingPlan): string => {
-  const price = getPrimaryPlanPrice(plan);
-
-  return price ? formatPlanPrice(price) : "Unavailable";
+const planCopy = {
+  free: {
+    description: "Build your foundation, one decision at a time.",
+    features: [
+      "8 starter problems",
+      "Six-stage practice workspace",
+      "Notes and diagrams saved in this browser",
+    ],
+  },
+  plus: {
+    description: "Build consistency across a wider range of systems.",
+    features: [
+      "Everything in Free",
+      "The full problem catalog",
+      "Reference solutions for every stage",
+      "Saved practice across devices",
+      "A larger monthly AI allowance",
+    ],
+  },
+  pro: {
+    description: "Connect your decisions with a full-design debrief.",
+    features: [
+      "Everything in Plus",
+      "Full-design AI reviews",
+      "Feedback across all six stages",
+      "Our largest monthly AI allowance",
+    ],
+  },
 };
-
-const formatQuota = (quota: number): string =>
-  `${quota.toLocaleString("en-IN")}/month`;
-
-const buildComparisonRows = (
-  plansByTier: Map<PlanTier, BillingPlan>,
-): ComparisonRow[] => {
-  const getPlan = (tier: PlanTier): BillingPlan | null =>
-    plansByTier.get(tier) ?? null;
-  const hasEntitlement = (
-    tier: PlanTier,
-    entitlement: keyof BillingPlan["entitlements"],
-  ): boolean => Boolean(getPlan(tier)?.entitlements[entitlement]);
-  const entitlementCells = (
-    entitlement: keyof BillingPlan["entitlements"],
-    unavailableCell: ComparisonCell = no(),
-  ): ComparisonCells =>
-    createPlanCells((tier) =>
-      hasEntitlement(tier, entitlement) ? yes() : unavailableCell,
-    );
-  const monthlyAiCells = createPlanCells((tier) => {
-    const quota = getPlan(tier)?.usageQuotas.monthlyAi ?? 0;
-
-    if (quota <= 0) {
-      return no();
-    }
-
-    return value(formatQuota(quota), tier === "free" ? "limited" : "highlight");
-  });
-
-  return [
-    {
-      capability: "Browse starter catalog",
-      cells: createPlanCells(() => yes()),
-    },
-    {
-      capability: "Full problem catalog",
-      cells: entitlementCells("premiumCatalog", value("Limited", "limited")),
-    },
-    {
-      capability: "Practice playground",
-      cells: createPlanCells(() => yes()),
-    },
-    {
-      capability: "Browser-local progress",
-      cells: createPlanCells(() => yes()),
-    },
-    {
-      capability: "Account-backed saved progress",
-      cells: entitlementCells(
-        "cloudSync",
-        value("Browser storage only", "limited"),
-      ),
-    },
-    {
-      capability: "Saved practice sessions across devices",
-      cells: entitlementCells("cloudSync"),
-    },
-    {
-      capability: "AI hints/validation",
-      cells: monthlyAiCells,
-    },
-    {
-      capability: "Stage editorials",
-      cells: entitlementCells("editorials"),
-    },
-    {
-      capability: "Advanced AI review guidance",
-      cells: entitlementCells("advancedReview"),
-    },
-    {
-      capability: "Drawpad/diagram saving",
-      cells: createPlanCells((tier) =>
-        hasEntitlement(tier, "cloudSync")
-          ? value("Account-backed", "available")
-          : value("Local only", "limited"),
-      ),
-    },
-    {
-      capability: "Priority support",
-      cells: {
-        free: no(),
-        plus: value("Standard", "neutral"),
-        pro: value("Priority", "highlight"),
-      },
-    },
-    {
-      capability: "Early/beta features",
-      cells: {
-        free: no(),
-        plus: value("Optional", "neutral"),
-        pro: yes(),
-      },
-    },
-  ];
-};
-
-const renderComparisonValue = (cell: ComparisonCell) => {
-  const Icon =
-    cell.icon === "check" ? Check : cell.icon === "minus" ? Minus : null;
-
-  return (
-    <span
-      className={`pricing-comparison__value pricing-comparison__value--${cell.tone}`}
-    >
-      {Icon ? <Icon aria-hidden="true" size={15} strokeWidth={2.4} /> : null}
-      <span>{cell.label}</span>
-    </span>
-  );
-};
-
-export const PricingPage = ({ onOpenAccount }: PricingPageProps) => {
-  const [checkoutRuntimeError, setCheckoutRuntimeError] = useState<
-    string | null
-  >(null);
-  const [selectedPaidPlan, setSelectedPaidPlan] = useState<PaidPlan | null>(
-    null,
-  );
+export const PricingPage = ({
+  onOpenAccount,
+  onStartLearning,
+}: PricingPageProps) => {
   const { isApiAuthReady, isAuthenticated, isConfigured, isLoading, login } =
     useAppAuth();
   const {
-    data: billingPlans = [],
-    error: billingPlansError,
-    isFetching: isBillingPlansFetching,
+    data: plans = [],
+    error: plansError,
+    isFetching: fetchingPlans,
+    refetch,
   } = useGetBillingPlansQuery();
   const {
-    data: billingAccount,
-    error: billingError,
-    isFetching: isBillingFetching,
-  } = useGetBillingAccountQuery(undefined, {
-    skip: !isApiAuthReady,
-  });
-  const [createCheckoutSession, checkoutState] =
-    useCreateCheckoutSessionMutation();
-  const [verifyRazorpaySubscription, verifyState] =
+    data: account,
+    error: accountError,
+    isFetching: fetchingAccount,
+  } = useGetBillingAccountQuery(undefined, { skip: !isApiAuthReady });
+  const [createCheckout, createState] = useCreateCheckoutSessionMutation();
+  const [verifySubscription, verifyState] =
     useVerifyRazorpaySubscriptionMutation();
-  const activePlanTier =
-    billingAccount?.plan.tier ?? (isAuthenticated ? "free" : null);
-  const isBetaAccess = billingAccount?.plan.source === "beta";
-  const currentPlanTier: PlanTier =
-    activePlanTier === "plus" || activePlanTier === "pro"
-      ? activePlanTier
-      : "free";
-  const planColumns = useMemo(
-    () => [...billingPlans].sort((left, right) => left.rank - right.rank),
-    [billingPlans],
+  const [interval, setInterval] = useState<BillingInterval>("monthly");
+  const [runtimeError, setRuntimeError] = useState<string | null>(null);
+  const [checkoutOpen, setCheckoutOpen] = useState(false);
+  const openingRef = useRef(false);
+  const billingEnabled = frontendConfig.features.billing && frontendConfig.features.pricing;
+  const complimentary = account?.plan.source === "beta";
+  const hasSubscription = Boolean(
+    account?.subscription &&
+    !["cancelled", "completed", "expired"].includes(
+      account.subscription.status,
+    ),
   );
-  const plansByTier = useMemo(
-    () =>
-      new Map<PlanTier, BillingPlan>(
-        planColumns.map((plan) => [plan.tier, plan]),
-      ),
-    [planColumns],
-  );
-  const comparisonRows = useMemo(
-    () => buildComparisonRows(plansByTier),
-    [plansByTier],
-  );
-  const billingPlansErrorMessage = billingPlansError
-    ? getApiErrorMessage(billingPlansError, "Unable to load billing plans.")
-    : null;
-  const billingErrorMessage = billingError
-    ? getApiErrorMessage(billingError, "Unable to load billing account.")
-    : null;
-  const checkoutErrorMessage = checkoutState.error
-    ? getApiErrorMessage(checkoutState.error, "Unable to start checkout.")
-    : null;
-  const verifyErrorMessage = verifyState.error
-    ? getApiErrorMessage(verifyState.error, "Unable to verify payment.")
-    : null;
-  const monthlyAiUsage = billingAccount?.usage.monthlyAi ?? null;
-  const monthlyAiUsageLeft = monthlyAiUsage
-    ? Math.max(monthlyAiUsage.limit - monthlyAiUsage.used, 0)
-    : 0;
-  const monthlyAiUsagePercent =
-    monthlyAiUsage && monthlyAiUsage.limit > 0
-      ? Math.min(
-          100,
-          Math.round((monthlyAiUsage.used / monthlyAiUsage.limit) * 100),
-        )
-      : 0;
-  const isCheckoutBusy =
-    checkoutState.isLoading ||
-    verifyState.isLoading ||
+  const busy =
     isLoading ||
-    isBillingFetching ||
-    isBillingPlansFetching;
-  const getPlanRank = (tier: PlanTier): number =>
-    plansByTier.get(tier)?.rank ?? 0;
-  const canUpgradeToPlan = (tier: PlanTier): boolean => {
-    const plan = plansByTier.get(tier);
-
-    return Boolean(
-      plan?.isPaid &&
-        isPaidPlan(tier) &&
-        plan.rank > getPlanRank(currentPlanTier),
-    );
-  };
-  const selectedUpgradeTier =
-    selectedPaidPlan && canUpgradeToPlan(selectedPaidPlan)
-      ? selectedPaidPlan
-      : null;
-  const selectedUpgradePlan = selectedUpgradeTier
-    ? (plansByTier.get(selectedUpgradeTier) ?? null)
-    : null;
-  const selectedMonthlyPrice = findPlanPrice(selectedUpgradePlan, "monthly");
-  const selectedYearlyPrice = findPlanPrice(selectedUpgradePlan, "yearly");
-  const currentPlanLabel = isBetaAccess
-    ? "Beta Plus"
-    : (plansByTier.get(currentPlanTier)?.label ?? "Free");
-
-  const selectPlanColumn = (tier: PlanTier): void => {
-    trackEvent("plan_selected", {
-      canUpgrade: canUpgradeToPlan(tier),
-      currentPlanTier,
-      selectedPlanTier: tier,
-    });
-    setSelectedPaidPlan(
-      canUpgradeToPlan(tier) && isPaidPlan(tier) ? tier : null,
-    );
-  };
-
-  const getPlanCellClassName = (tier: PlanTier): string =>
-    [
-      "pricing-comparison__plan-cell",
-      currentPlanTier === tier ? "pricing-comparison__plan-cell--current" : "",
-      selectedUpgradeTier === tier
-        ? "pricing-comparison__plan-cell--selected"
-        : "",
-      canUpgradeToPlan(tier) ? "pricing-comparison__plan-cell--selectable" : "",
-    ]
-      .filter(Boolean)
-      .join(" ");
-
-  const startCheckout = async (
-    plan: PaidPlan,
-    interval: BillingInterval,
-  ): Promise<void> => {
-    setCheckoutRuntimeError(null);
+    fetchingAccount ||
+    createState.isLoading ||
+    verifyState.isLoading ||
+    checkoutOpen;
+  const startCheckout = async (plan: BillingPlan, price: BillingPlanPrice) => {
+    if (
+      openingRef.current ||
+      busy ||
+      !billingEnabled ||
+      !price.checkoutAvailable ||
+      hasSubscription ||
+      plan.tier === "free"
+    )
+      return;
+    setRuntimeError(null);
     trackEvent("checkout_clicked", {
       interval,
+      plan: plan.tier,
       isAuthenticated,
-      plan,
     });
-
-    if (!isConfigured || !isAuthenticated) {
-      await login({
-        intent: "signup",
-        returnToPath: buildPricingRoute(),
-      });
+    if (!isAuthenticated) {
+      await login({ intent: "signup", returnToPath: "/pricing" });
       return;
     }
-
-    if (!isApiAuthReady) {
-      return;
-    }
-
+    if (!isApiAuthReady || !account) return;
+    openingRef.current = true;
     try {
-      const response = await createCheckoutSession({
+      await loadCheckout();
+      if (!window.Razorpay)
+        throw new Error("Checkout is unavailable. Please try again.");
+      const response = await createCheckout({
+        plan: plan.tier,
         interval,
-        plan,
-        returnPath: buildPricingRoute(),
+        returnPath: "/pricing",
       }).unwrap();
-
-      await loadRazorpayCheckout();
-
-      if (!window.Razorpay) {
-        throw new Error("Razorpay Checkout is unavailable.");
-      }
-
+      if (!window.Razorpay)
+        throw new Error("Checkout is unavailable. Please try again.");
       const checkout = new window.Razorpay({
         ...response.data.checkout,
-        handler: (paymentResponse) => {
+        modal: {
+          ondismiss: () => {
+            openingRef.current = false;
+            setCheckoutOpen(false);
+          },
+        },
+        handler: (payment) => {
           void (async () => {
             try {
-              await verifyRazorpaySubscription({
-                razorpayPaymentId: paymentResponse.razorpay_payment_id,
-                razorpaySignature: paymentResponse.razorpay_signature,
-                razorpaySubscriptionId:
-                  paymentResponse.razorpay_subscription_id,
+              await verifySubscription({
+                razorpayPaymentId: payment.razorpay_payment_id,
+                razorpaySignature: payment.razorpay_signature,
+                razorpaySubscriptionId: payment.razorpay_subscription_id,
               }).unwrap();
               onOpenAccount();
             } catch (error) {
-              setCheckoutRuntimeError(
-                getApiErrorMessage(error, "Unable to verify payment."),
+              setRuntimeError(
+                getApiErrorMessage(
+                  error,
+                  "Your payment could not be verified. Please contact support before paying again.",
+                ),
               );
+            } finally {
+              openingRef.current = false;
+              setCheckoutOpen(false);
             }
           })();
         },
       });
-
-      checkout.on("payment.failed", (paymentFailure) => {
-        setCheckoutRuntimeError(
-          paymentFailure.error?.description ?? "Payment failed.",
-        );
-      });
+      checkout.on("payment.failed", (failure) =>
+        setRuntimeError(
+          failure.error?.description ??
+            "Payment failed. Please review your payment details.",
+        ),
+      );
+      setCheckoutOpen(true);
       checkout.open();
     } catch (error) {
-      setCheckoutRuntimeError(
-        error instanceof Error ? error.message : "Unable to start checkout.",
-      );
+      openingRef.current = false;
+      setCheckoutOpen(false);
+      setRuntimeError(getApiErrorMessage(error, "Unable to open checkout."));
     }
   };
-
+  const rows = [
+    {
+      label: "Practice problems",
+      values: ["8 starters", "Full catalog", "Full catalog"],
+    },
+    { label: "Six-stage practice workspace", values: plans.map(() => true) },
+    {
+      label: "Save notes & diagrams across devices",
+      values: plans.map((p) => p.entitlements.cloudSync),
+    },
+    {
+      label: "Reference solutions",
+      values: plans.map(p => p.entitlements.editorials ? "Every problem" : "Not included"),
+    },
+    {
+      label: "AI credits per month",
+      values: plans.map((p) => p.usageQuotas.monthlyAi.toLocaleString()),
+    },
+    {
+      label: "Full-design AI review",
+      values: plans.map((p) => p.entitlements.advancedReview),
+    },
+  ];
+  const sortedPlans = [...plans].sort((a, b) => a.rank - b.rank);
   return (
     <main className="pricing-page">
-      {billingPlansErrorMessage ? (
-        <div className="pricing-notice pricing-notice--error">
-          {billingPlansErrorMessage}
+      <header className="pricing-heading">
+        <p className="eyebrow">SIMPLE PLANS. ROOM TO GROW.</p>
+        <h1>Invest in your next great design.</h1>
+        <p>Start with the fundamentals. Choose more depth when you’re ready.</p>
+        <div
+          className="pricing-interval"
+          role="group"
+          aria-label="Billing interval"
+        >
+          <button
+            aria-pressed={interval === "monthly"}
+            onClick={() => setInterval("monthly")}
+          >
+            Monthly
+          </button>
+          <button
+            aria-pressed={interval === "yearly"}
+            onClick={() => setInterval("yearly")}
+          >
+            Yearly
+          </button>
         </div>
-      ) : null}
-      {billingErrorMessage ? (
-        <div className="pricing-notice pricing-notice--error">
-          {billingErrorMessage}
+        {!billingEnabled && (
+          <p className="pricing-availability-note">
+            Paid checkout is currently unavailable. You can still start with Free.
+          </p>
+        )}
+      </header>
+      {complimentary && (
+        <div className="pricing-status">
+          <ShieldCheck size={19} />
+          <div>
+            <strong>Your complimentary Plus access is active</strong>
+            <p>
+              Your existing Plus benefits remain included at no charge.
+              View your account for access details.
+            </p>
+          </div>
+          <button onClick={onOpenAccount}>
+            View account <ArrowRight size={14} />
+          </button>
         </div>
-      ) : null}
-      {checkoutErrorMessage ? (
-        <div className="pricing-notice pricing-notice--error">
-          {checkoutErrorMessage}
+      )}
+      {plansError && (
+        <div className="pricing-alert" role="alert">
+          {getApiErrorMessage(plansError, "Plans could not be loaded.")}
+          <button onClick={() => void refetch()}>Try again</button>
         </div>
-      ) : null}
-      {verifyErrorMessage ? (
-        <div className="pricing-notice pricing-notice--error">
-          {verifyErrorMessage}
+      )}
+      {accountError && (
+        <div className="pricing-alert" role="alert">
+          {getApiErrorMessage(
+            accountError,
+            "Your current plan could not be loaded. Please refresh before purchasing.",
+          )}
         </div>
-      ) : null}
-      {checkoutRuntimeError ? (
-        <div className="pricing-notice pricing-notice--error">
-          {checkoutRuntimeError}
+      )}
+      {runtimeError && (
+        <div className="pricing-alert" role="alert">
+          {runtimeError}
         </div>
-      ) : null}
-
-      <section
-        aria-labelledby="pricing-comparison-title"
-        className="pricing-comparison"
-      >
-        <div className="pricing-comparison__head">
-          {isBetaAccess ? (
-            <div className="pricing-comparison__beta-access" role="status">
-              <span className="pricing-comparison__beta-icon">
-                <Sparkles aria-hidden="true" size={18} strokeWidth={2} />
-              </span>
-              <div>
-                <span>Approved beta access</span>
-                <strong>Beta Plus is active</strong>
-                <p>
-                  Your approved access includes the full Plus experience at no
-                  charge. It is not a paid subscription; Pro remains available
-                  if you want to upgrade.
-                </p>
+      )}
+      <section className="pricing-cards" aria-label="Choose a plan">
+        {sortedPlans.map((plan) => {
+          const price =
+            plan.prices.find((p) => p.interval === interval) ??
+            (plan.tier === "free" ? plan.prices[0] : undefined);
+          const current = isAuthenticated && account?.plan.tier === plan.tier;
+          const currentRank = account
+            ? (sortedPlans.find((p) => p.tier === account.plan.tier)?.rank ?? 0)
+            : 0;
+          const included = Boolean(account) && plan.rank < currentRank;
+          const canPurchase =
+            billingEnabled &&
+            Boolean(price?.checkoutAvailable) &&
+            !hasSubscription &&
+            plan.rank > currentRank;
+          const label = current
+            ? "Your current plan"
+            : included
+              ? "Included in your plan"
+              : plan.tier === "free"
+                ? "Start learning for free"
+                : hasSubscription
+                  ? "View your subscription"
+                  : canPurchase
+                    ? `Choose ${plan.label}`
+                    : "Temporarily unavailable";
+          const monthly = plan.prices.find((p) => p.interval === "monthly");
+          const annual = plan.prices.find((p) => p.interval === "yearly");
+          const saving =
+            monthly && annual && monthly.amountMinor > 0
+              ? Math.round(
+                  (1 - annual.amountMinor / (monthly.amountMinor * 12)) * 100,
+                )
+              : 0;
+          return (
+            <article
+              className={`pricing-card ${plan.tier === "plus" ? "pricing-card--featured" : ""}`}
+              key={plan.tier}
+            >
+              <div className="pricing-card__title">
+                <h2>{plan.label}</h2>
+                {plan.tier === "plus" && <span>For regular practice</span>}
               </div>
-            </div>
-          ) : null}
-
-          {monthlyAiUsage ? (
-            <div className="pricing-comparison__usage" aria-live="polite">
-              <div className="pricing-comparison__usage-topline">
-                <span>AI usage</span>
-                <strong>
-                  {monthlyAiUsage.used.toLocaleString("en-IN")}/
-                  {monthlyAiUsage.limit.toLocaleString("en-IN")}
-                </strong>
-              </div>
-              <div
-                aria-label={`${monthlyAiUsagePercent}% of monthly AI quota used`}
-                aria-valuemax={monthlyAiUsage.limit || 1}
-                aria-valuemin={0}
-                aria-valuenow={Math.min(
-                  monthlyAiUsage.used,
-                  monthlyAiUsage.limit || 1,
-                )}
-                className="pricing-comparison__usage-meter"
-                role="meter"
-              >
-                <span style={{ width: `${monthlyAiUsagePercent}%` }} />
-              </div>
-              <p>
-                {monthlyAiUsageLeft.toLocaleString("en-IN")} actions left this
-                month on {currentPlanLabel}
+              <p className="pricing-card__description">
+                {planCopy[plan.tier].description}
               </p>
-            </div>
-          ) : null}
-
-          {selectedUpgradePlan ? (
-            <div className="pricing-comparison__upgrade" aria-live="polite">
-              <div>
-                <span>Selected upgrade</span>
-                <strong>{selectedUpgradePlan.label}</strong>
-                <p>
-                  {selectedMonthlyPrice
-                    ? formatPlanPrice(selectedMonthlyPrice)
-                    : "Monthly unavailable"}{" "}
-                  -{" "}
-                  {selectedYearlyPrice
-                    ? formatPlanPrice(selectedYearlyPrice)
-                    : "Yearly unavailable"}
-                </p>
+              <div className="pricing-card__price">
+                {price ? (
+                  <>
+                    <strong>{formatMoney(price)}</strong>
+                    <span>
+                      /
+                      {plan.tier === "free" || interval === "monthly"
+                        ? "month"
+                        : "year"}
+                    </span>
+                  </>
+                ) : (
+                  <strong>Unavailable</strong>
+                )}
               </div>
-              <div className="pricing-comparison__upgrade-actions">
-                <button
-                  className="primary-action pricing-comparison__action"
-                  disabled={
-                    isCheckoutBusy || !selectedYearlyPrice?.checkoutAvailable
-                  }
-                  type="button"
-                  onClick={() => {
-                    if (selectedUpgradeTier && selectedYearlyPrice) {
-                      void startCheckout(selectedUpgradeTier, "yearly");
-                    }
-                  }}
-                >
-                  Upgrade yearly
-                  <ArrowRight aria-hidden="true" size={16} strokeWidth={2} />
-                </button>
-                <button
-                  className="secondary-action pricing-comparison__action"
-                  disabled={
-                    isCheckoutBusy || !selectedMonthlyPrice?.checkoutAvailable
-                  }
-                  type="button"
-                  onClick={() => {
-                    if (selectedUpgradeTier && selectedMonthlyPrice) {
-                      void startCheckout(selectedUpgradeTier, "monthly");
-                    }
-                  }}
-                >
-                  Monthly
-                </button>
-              </div>
-            </div>
-          ) : null}
-        </div>
-
-        {planColumns.length > 0 ? (
-          <div className="pricing-comparison__table-wrap">
-            <table className="pricing-comparison__table">
+              <p className="pricing-card__billing">
+                {plan.tier === "free"
+                  ? "Free to start. No card needed."
+                  : interval === "yearly"
+                    ? `Total for one year${saving > 0 ? ` · Save ${saving}% vs monthly` : ""}`
+                    : "Billed monthly."}
+              </p>
+              <button
+                className={
+                  plan.tier === "plus" ? "primary-action" : "secondary-action"
+                }
+                disabled={
+                  busy ||
+                  (isAuthenticated && !account && plan.tier !== "free") ||
+                  (!current &&
+                    plan.tier !== "free" &&
+                    !included &&
+                    !canPurchase &&
+                    !hasSubscription) ||
+                  (!isConfigured && !isAuthenticated)
+                }
+                onClick={() => {
+                  trackEvent("plan_selected", { plan: plan.tier, interval });
+                  if (current || included || hasSubscription) onOpenAccount();
+                  else if (plan.tier === "free") {
+                    if (isAuthenticated) onStartLearning();
+                    else void login({ intent: "signup", returnToPath: "/problems" });
+                  } else if (price) void startCheckout(plan, price);
+                }}
+              >
+                {label}
+                {current ? <Check size={15} /> : <ArrowRight size={15} />}
+              </button>
+              <p className="pricing-card__inclusion">
+                {plan.tier === "free"
+                  ? "A complete place to begin"
+                  : `Everything in ${plan.tier === "plus" ? "Free" : "Plus"}, and more`}
+              </p>
+              <ul>
+                {planCopy[plan.tier].features.map((feature) => (
+                  <li key={feature}>
+                    <Check size={14} />
+                    {feature}
+                  </li>
+                ))}
+                <li>
+                  <Check size={14} />
+                  {plan.usageQuotas.monthlyAi.toLocaleString()} AI credits /
+                  month
+                </li>
+              </ul>
+            </article>
+          );
+        })}
+        {fetchingPlans && plans.length === 0 && (
+          <p className="pricing-loading" role="status">
+            Loading plans and allowances…
+          </p>
+        )}
+      </section>
+      {plans.length > 0 && (
+        <section className="pricing-details">
+          <h2>Find your fit.</h2>
+          <p>Compare what’s included in each account.</p>
+          <div className="pricing-table-wrap">
+            <table>
+              <caption className="sr-only">Plan features comparison</caption>
               <thead>
                 <tr>
-                  <th scope="col">Capability</th>
-                  {planColumns.map((plan) => {
-                    const isCurrentPlan = currentPlanTier === plan.tier;
-                    const isSelectable = canUpgradeToPlan(plan.tier);
-
-                    return (
-                      <th
-                        className={getPlanCellClassName(plan.tier)}
-                        key={plan.tier}
-                        scope="col"
-                      >
-                        <button
-                          aria-current={isCurrentPlan ? "true" : undefined}
-                          aria-pressed={selectedUpgradeTier === plan.tier}
-                          className="pricing-comparison__plan-button"
-                          disabled={!isSelectable}
-                          type="button"
-                          onClick={() => selectPlanColumn(plan.tier)}
-                        >
-                          <span className="pricing-comparison__plan">
-                            <strong>{plan.label}</strong>
-                            <span>
-                              {isBetaAccess && plan.tier === "plus"
-                                ? "Included with beta access"
-                                : formatPrimaryPlanPrice(plan)}
-                            </span>
-                          </span>
-                          {isCurrentPlan ? (
-                            <span className="pricing-comparison__current-badge">
-                              {isBetaAccess && plan.tier === "plus"
-                                ? "Beta active"
-                                : "Current"}
-                            </span>
-                          ) : null}
-                        </button>
-                      </th>
-                    );
-                  })}
+                  <th scope="col">Included features</th>
+                  {sortedPlans.map((p) => (
+                    <th scope="col" key={p.tier}>
+                      {p.label}
+                    </th>
+                  ))}
                 </tr>
               </thead>
               <tbody>
-                {comparisonRows.map((row) => (
-                  <tr key={row.capability}>
-                    <th scope="row">{row.capability}</th>
-                    {planColumns.map((plan) => {
-                      const isSelectable = canUpgradeToPlan(plan.tier);
-
+                {rows.map((row) => (
+                  <tr key={row.label}>
+                    <th scope="row">{row.label}</th>
+                    {sortedPlans.map((plan) => {
+                      const v =
+                        row.values[
+                          row.label === "Practice problems"
+                            ? ["free", "plus", "pro"].indexOf(plan.tier)
+                            : plans.findIndex((p) => p.tier === plan.tier)
+                        ];
                       return (
-                        <td
-                          className={getPlanCellClassName(plan.tier)}
-                          key={plan.tier}
-                          onClick={
-                            isSelectable
-                              ? () => selectPlanColumn(plan.tier)
-                              : undefined
-                          }
-                        >
-                          {renderComparisonValue(row.cells[plan.tier])}
+                        <td key={plan.tier}>
+                          {typeof v === "boolean" ? (
+                            v ? (
+                              <Check size={16} aria-label="Included" />
+                            ) : (
+                              <Minus size={16} aria-label="Not included" />
+                            )
+                          ) : (
+                            v
+                          )}
                         </td>
                       );
                     })}
@@ -655,13 +449,45 @@ export const PricingPage = ({ onOpenAccount }: PricingPageProps) => {
               </tbody>
             </table>
           </div>
-        ) : (
-          <div className="pricing-notice">
-            {isBillingPlansFetching
-              ? "Loading billing plans."
-              : "Billing plans are unavailable."}
-          </div>
-        )}
+        </section>
+      )}
+      <section className="pricing-faq" aria-labelledby="pricing-faq-title">
+        <div>
+          <p className="eyebrow">GOOD TO KNOW</p>
+          <h2 id="pricing-faq-title">A few details before you start.</h2>
+        </div>
+        <div>
+          {[
+            [
+              "Can I learn without paying?",
+              "Yes. Eight starter problems and the six-stage practice workspace are free, with notes and diagrams saved in your browser. Create an account to use your included AI credits. Plus and Pro add account saving and reference solutions.",
+            ],
+            [
+              "How do I get started?",
+              "Create a free account and start practicing immediately. Choose Plus or Pro whenever you need the full catalog, cloud saving, and more AI credits.",
+            ],
+            [
+              "What uses an AI credit?",
+              "Hints, stage validations, and full-design reviews share your monthly AI allowance. Your reset date and remaining allowance are shown under Account → Plan & usage.",
+            ],
+            [
+              "What happens when my credits run out?",
+              "You can keep writing, drawing, reading accessible solutions, and saving your work. AI requests become available again when your allowance resets.",
+            ],
+            [
+              "How are yearly plans billed?",
+              "The yearly price is the total for a year. You will review payment details in checkout before authorizing any payment.",
+            ],
+          ].map(([question, answer]) => (
+            <details key={question}>
+              <summary>
+                {question}
+                <ChevronDown size={15} />
+              </summary>
+              <p>{answer}</p>
+            </details>
+          ))}
+        </div>
       </section>
     </main>
   );

@@ -10,10 +10,9 @@ interface ImportMetaEnv {
   readonly VITE_AUTH0_SCOPE?: string;
   readonly VITE_ENABLE_AI_REVIEW?: string;
   readonly VITE_ENABLE_AUTH?: string;
-  readonly VITE_ENABLE_BETA_WAITLIST?: string;
   readonly VITE_ENABLE_BILLING?: string;
-  readonly VITE_ENABLE_DEVELOPMENT_NOTICE?: string;
   readonly VITE_ENABLE_ONBOARDING?: string;
+  readonly VITE_ENABLE_PRICING?: string;
 }
 
 interface ImportMeta {

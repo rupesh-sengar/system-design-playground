@@ -339,7 +339,7 @@ export const PracticeAiReviewPanel = ({
               ? "Ready for structured review"
               : "Write at least 20 characters to validate";
   const emptyStateText =
-    "No draft validation yet. Validate the current draft when you want a structured review pass.";
+    "Your feedback will appear here. Choose Validate draft when your notes are ready.";
 
   const showEmptyState =
     actionMode === "validation-only" &&
@@ -459,6 +459,16 @@ export const PracticeAiReviewPanel = ({
           requestLabel="Validation"
           status={activeStageState.validationStatus}
         />
+      ) : null}
+
+      {showEmptyState ? (
+        <div className="playground-ai__empty-state">
+          <span aria-hidden="true" className="playground-ai__empty-state-icon">
+            <ShieldCheck size={22} strokeWidth={1.75} />
+          </span>
+          <h3>Review your {activeStageTitle.toLowerCase()}</h3>
+          <p>{emptyStateText}</p>
+        </div>
       ) : null}
 
       <div className="playground-ai__results">

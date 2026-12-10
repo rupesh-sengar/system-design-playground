@@ -40,24 +40,64 @@
     --motion-fast: 140ms;
     --motion-base: 220ms;
     --motion-ease: cubic-bezier(0.22, 1, 0.36, 1);
+    --scrollbar-thumb: rgba(23, 23, 23, 0.26);
+    --scrollbar-thumb-hover: rgba(23, 23, 23, 0.42);
 }
 
 * {
     box-sizing: border-box;
 }
 
-html,
-body,
+html {
+    height: 100%;
+    overflow: hidden;
+}
+
 #app {
     min-height: 100%;
     width: 100%;
 }
 
 body {
+    position: fixed;
+    /* Safari clips fixed descendants outside a fixed scroll container. Keep
+       the navbar inside that container and reserve its space with padding. */
+    inset: 0;
+    padding-top: var(--app-nav-height, 80px);
+    width: 100%;
     margin: 0;
     color: var(--text);
     background: var(--page);
-    overflow-x: clip;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior-y: none;
+    scrollbar-gutter: stable;
+    scrollbar-width: thin;
+    scrollbar-color: var(--scrollbar-thumb) transparent;
+}
+
+body::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+}
+
+body::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+body::-webkit-scrollbar-thumb {
+    border: 2px solid transparent;
+    border-radius: 8px;
+    background: var(--scrollbar-thumb);
+    background-clip: padding-box;
+}
+
+body::-webkit-scrollbar-thumb:hover {
+    background-color: var(--scrollbar-thumb-hover);
+}
+
+body::-webkit-scrollbar-corner {
+    background: transparent;
 }
 
 @keyframes app-scale-in {
@@ -138,6 +178,8 @@ button:disabled {
     --medium: #d8bc73;
     --hard: #ec7474;
     --shadow: 0 18px 48px rgba(0, 0, 0, 0.4);
+    --scrollbar-thumb: rgba(245, 245, 245, 0.28);
+    --scrollbar-thumb-hover: rgba(245, 245, 245, 0.44);
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -47,20 +47,8 @@ export class EmailOutboxRepository implements EmailQueue {
   }
 
   async isCurrent(message: QueuedEmail): Promise<boolean> {
-    if (message.kind === "issue.reported") return true;
-    const result = await this.database.query<{ current: boolean }>(`
-      select exists (
-        select 1 from beta_waitlist_memberships
-        where user_id = $1 and joined_at = $2::timestamptz and (
-          ($3 = 'beta.requested' and approved_at is null and revoked_at is null) or
-          ($3 = 'beta.approved' and approved_at = $4::timestamptz and revoked_at is null
-            and (access_expires_at is null or access_expires_at > now())) or
-          ($3 = 'beta.revoked' and revoked_at = $5::timestamptz)
-        )
-      ) as current
-    `, [message.user_id, message.payload.joinedAt, message.kind,
-      message.payload.approvedAt ?? null, message.payload.revokedAt ?? null]);
-    return result.rows[0]?.current ?? false;
+    // Historical beta jobs must never send invitations after public launch.
+    return message.kind === "issue.reported";
   }
 
   async finish(message: QueuedEmail, status: "sent" | "skipped", reason?: string): Promise<void> {

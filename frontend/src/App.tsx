@@ -1,16 +1,12 @@
 import {
-  type ReactNode,
+  type MouseEvent,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
-import {
-  AlertTriangle,
-  Bug,
-  CheckCircle2,
-  CreditCard,
-} from "lucide-react";
+import { AlertTriangle } from "lucide-react";
 import {
   findProblemById,
   isFreeStarterProblem,
@@ -19,14 +15,8 @@ import {
   useProblemLibrary,
 } from "@/features/problem-library";
 import { LandingPage } from "@/features/landing";
-import {
-  BetaApprovalDashboard,
-  BetaWaitlistDialog,
-  isBetaWaitlistApprover,
-} from "@/features/beta-access";
 import { IssueReportDialog } from "@/features/issue-reporting";
 import { AccountBillingPage, PricingPage } from "@/features/billing";
-import { useGetBillingAccountQuery } from "@/features/billing/api/billingApi";
 import {
   NewUserTutorial,
   OnboardingPage,
@@ -35,29 +25,31 @@ import {
 import { useAppAuth } from "@/features/auth/app-auth";
 import { AuthReturnNotice } from "@/features/auth/components/AuthReturnNotice";
 import { AuthSessionControl } from "@/features/auth/components/AuthSessionControl";
-import { ThemeModeControl } from "@/features/theme/components/ThemeModeControl";
-import { getCurrentRoutePath, useAppRoute } from "@/app/router";
-import { trackEvent } from "@/shared/analytics/analytics";
 import {
-  PracticePlaygroundPage,
-  type PlaygroundSaveStatus,
-} from "@/features/practice-playground";
+  buildLibraryRoute,
+  buildPricingRoute,
+  getCurrentRoutePath,
+  scrollPageToTop,
+  useAppRoute,
+} from "@/app/router";
+import { trackEvent } from "@/shared/analytics/analytics";
+import { PracticePlaygroundPage } from "@/features/practice-playground";
 import { frontendConfig } from "@/config/env";
-import { NoticeDialog } from "@/shared/ui/NoticeDialog";
+import { useToast } from "@/shared/toast/toast-provider";
 import "@/app/app-shell.css";
 import "@/shared/ui/shared-ui.css";
 import "@/styles/theme-overhaul.css";
+import "@/app/app-navigation.css";
+import "@/features/practice-playground/components/playground-sidebar-appearance.css";
 
 const NEW_USER_TUTORIAL_STORAGE_KEY =
   "system-design-lab.new-user-tutorial.seen.v1";
-const DEVELOPMENT_NOTICE_LABEL = "System Design Park is in beta";
 
 export default function App() {
   const { features } = frontendConfig;
-  const { isApiAuthReady, isAuthenticated, userEmail, userName } = useAppAuth();
+  const toast = useToast();
+  const { isAuthenticated, userEmail, userName } = useAppAuth();
   const {
-    goToAccount,
-    goToBetaApprovals,
     goToHome,
     goToLibrary,
     goToPath,
@@ -65,18 +57,10 @@ export default function App() {
     goToPricing,
     route,
   } = useAppRoute();
-  const { data: billingAccount } = useGetBillingAccountQuery(undefined, {
-    skip: !isApiAuthReady,
-  });
-  const [playgroundSaveStatus, setPlaygroundSaveStatus] =
-    useState<PlaygroundSaveStatus | null>(null);
-  const [isDevelopmentNoticeOpen, setIsDevelopmentNoticeOpen] = useState(
-    features.developmentNotice,
-  );
   const [isIssueReportOpen, setIsIssueReportOpen] = useState(false);
-  const [isBetaWaitlistOpen, setIsBetaWaitlistOpen] = useState(false);
   const [isTutorialOpen, setIsTutorialOpen] = useState(false);
   const lastNonAccountPathRef = useRef("/");
+  const toolbarRef = useRef<HTMLElement | null>(null);
   const lastTrackedRoutePathRef = useRef<string | null>(null);
   const {
     actions,
@@ -98,61 +82,6 @@ export default function App() {
     route.name === "playground" ? findProblemById(route.problemId) : null;
   const isProblemLocked = (problemId: string): boolean =>
     !access.hasPremiumCatalog && !isFreeStarterProblem(problemId);
-
-  const handleOpenBeta = (
-    source: "landing" | "locked_problem" | "nav" | "playground",
-  ): void => {
-    trackEvent("beta_cta_clicked", {
-      isAuthenticated,
-      source,
-    });
-    setIsDevelopmentNoticeOpen(false);
-    setIsIssueReportOpen(false);
-    setIsTutorialOpen(false);
-    setIsBetaWaitlistOpen(true);
-  };
-
-  const handleCloseBetaWaitlist = useCallback((): void => {
-    setIsBetaWaitlistOpen(false);
-  }, []);
-
-  useEffect(() => {
-    const currentUrl = new URL(window.location.href);
-    const hasWaitlistMarker = currentUrl.searchParams.get("waitlist") === "open";
-    const isLegacyBetaPath = /^\/(beta|waitlist)\/?$/.test(currentUrl.pathname);
-
-    if (isLegacyBetaPath) {
-      currentUrl.pathname = "/";
-    }
-
-    if (
-      !isLegacyBetaPath &&
-      (!features.betaWaitlist || !hasWaitlistMarker)
-    ) {
-      return;
-    }
-
-    currentUrl.searchParams.delete("waitlist");
-    currentUrl.searchParams.delete("join");
-    window.history.replaceState(
-      {},
-      document.title,
-      currentUrl.pathname + currentUrl.search + currentUrl.hash,
-    );
-
-    if (!features.betaWaitlist) {
-      return;
-    }
-
-    setIsDevelopmentNoticeOpen(false);
-    setIsIssueReportOpen(false);
-    setIsTutorialOpen(false);
-    setIsBetaWaitlistOpen(true);
-  }, [
-    features.betaWaitlist,
-    isApiAuthReady,
-    isAuthenticated,
-  ]);
 
   useEffect(() => {
     if (!isAuthenticated) {
@@ -180,6 +109,7 @@ export default function App() {
       trackEvent("random_problem_clicked", {
         candidateCount: 0,
       });
+      toast.info("No accessible problems match these filters. Clear the filters to find a starter problem.");
       return;
     }
 
@@ -212,10 +142,10 @@ export default function App() {
     actions.selectProblem(problemId);
 
     if (isLocked) {
-      if (features.betaWaitlist) {
-        handleOpenBeta("locked_problem");
-      } else {
+      if (features.pricing) {
         goToPricing();
+      } else {
+        toast.info("This problem isn't included in Free access. Choose an unlocked starter problem to keep practicing.");
       }
       return;
     }
@@ -270,9 +200,7 @@ export default function App() {
       ? "Home"
       : route.name === "playground"
         ? "Practice Playground"
-        : route.name === "betaApprovals"
-          ? "Beta Approvals"
-        : route.name === "pricing" && features.billing
+        : route.name === "pricing"
           ? "Pricing"
           : route.name === "onboarding" && features.onboarding
             ? "Setup"
@@ -280,10 +208,18 @@ export default function App() {
               ? "Account"
               : "Problem Library";
 
-  useEffect(() => {
-    if (route.name !== "playground") {
-      setPlaygroundSaveStatus(null);
-    }
+  useLayoutEffect(() => {
+    const toolbar = toolbarRef.current;
+    if (!toolbar) return;
+    const updateHeight = (): void => {
+      document.documentElement.style.setProperty(
+        "--app-nav-height", `${Math.ceil(toolbar.getBoundingClientRect().height)}px`,
+      );
+    };
+    updateHeight();
+    const observer = new ResizeObserver(updateHeight);
+    observer.observe(toolbar);
+    return () => observer.disconnect();
   }, [route.name]);
 
   useEffect(() => {
@@ -310,12 +246,20 @@ export default function App() {
     goToPath(lastNonAccountPathRef.current || "/");
   }, [goToPath]);
 
+  const handleOpenAccountSection = useCallback(
+    (section: "profile" | "learning" | "plan"): void => {
+      trackEvent("account_opened", {
+        routeName: route.name,
+      });
+      goToPath(`/account?section=${section}`);
+      scrollPageToTop();
+    },
+    [goToPath, route.name],
+  );
+
   const handleOpenAccount = useCallback((): void => {
-    trackEvent("account_opened", {
-      routeName: route.name,
-    });
-    goToAccount();
-  }, [goToAccount, route.name]);
+    handleOpenAccountSection("profile");
+  }, [handleOpenAccountSection]);
 
   const handleOpenIssueReport = (): void => {
     trackEvent("issue_report_opened", {
@@ -325,19 +269,30 @@ export default function App() {
     setIsIssueReportOpen(true);
   };
 
-  const renderToolbar = (leadingControl?: ReactNode) => (
-    <div className="app-toolbar">
+  const handleNavigation = (event: MouseEvent<HTMLAnchorElement>, path: string): void => {
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    goToPath(path);
+    scrollPageToTop();
+  };
+
+  const renderToolbar = () => (
+    <header ref={toolbarRef} className="app-toolbar app-toolbar--navigation">
       <div className="app-toolbar__left">
         <button
           aria-label="Go to home"
           className="app-toolbar__brand"
           type="button"
-          onClick={goToHome}
+          onClick={() => {
+            goToHome();
+            scrollPageToTop();
+          }}
         >
           <span className="app-toolbar__brand-mark" aria-hidden="true" />
           <span className="app-toolbar__brand-copy">
             <span className="eyebrow app-toolbar__brand-name">
-              System Design Park
+              <span>System Design</span>
+              <span>Park</span>
             </span>
             <span className="app-toolbar__brand-context">
               {toolbarContext}
@@ -346,46 +301,26 @@ export default function App() {
         </button>
       </div>
 
+      <nav className="app-navigation" aria-label="Main navigation">
+        <a
+          aria-current={route.name === "library" ? "page" : route.name === "playground" ? "location" : undefined}
+          className="app-navigation__link"
+          href={buildLibraryRoute()}
+          onClick={(event) => handleNavigation(event, buildLibraryRoute())}
+        >
+          Problems
+        </a>
+        {features.pricing ? <a
+          aria-current={route.name === "pricing" ? "page" : undefined}
+          className="app-navigation__link"
+          href={buildPricingRoute()}
+          onClick={(event) => handleNavigation(event, buildPricingRoute())}
+        >
+          Pricing
+        </a> : null}
+      </nav>
+
       <div className="app-toolbar__controls">
-        {leadingControl}
-        {features.developmentNotice ? (
-          <span className="app-toolbar__warning-control">
-            <button
-              aria-label={DEVELOPMENT_NOTICE_LABEL}
-              className="app-toolbar__warning-button"
-              type="button"
-              onClick={() => setIsDevelopmentNoticeOpen(true)}
-            >
-              <AlertTriangle aria-hidden="true" size={20} strokeWidth={2} />
-            </button>
-            <span className="app-toolbar__warning-tooltip" role="tooltip">
-              {DEVELOPMENT_NOTICE_LABEL}
-            </span>
-          </span>
-        ) : null}
-        <span className="app-toolbar__icon-control">
-          <button
-            aria-label="Report an issue"
-            className="app-toolbar__icon-button"
-            type="button"
-            onClick={handleOpenIssueReport}
-          >
-            <Bug aria-hidden="true" size={18} strokeWidth={2} />
-          </button>
-          <span className="app-toolbar__tooltip" role="tooltip">
-            Report issue
-          </span>
-        </span>
-        {features.billing ? (
-          <button
-            className="secondary-action app-toolbar__tutorial"
-            type="button"
-            onClick={goToPricing}
-          >
-            <CreditCard aria-hidden="true" size={15} strokeWidth={2} />
-            Pricing
-          </button>
-        ) : null}
         {route.name !== "playground" && persistence.errorMessage ? (
           <span
             aria-label={persistence.errorMessage}
@@ -397,29 +332,32 @@ export default function App() {
             Sync issue
           </span>
         ) : null}
-        <ThemeModeControl />
         <AuthSessionControl
+          activeAccountSection={
+            route.name === "account"
+              ? new URLSearchParams(window.location.search).get("section") ?? "profile"
+              : null
+          }
           onOpenAccount={handleOpenAccount}
-          onOpenBetaApprovals={
-            features.betaWaitlist && isBetaWaitlistApprover(userEmail)
-              ? goToBetaApprovals
-              : undefined
-          }
-          onOpenBetaWaitlist={
-            features.betaWaitlist ? () => handleOpenBeta("nav") : undefined
-          }
+          onOpenPersonalization={() => handleOpenAccountSection("learning")}
+          onOpenPricing={features.pricing ? () => {
+            goToPricing();
+            scrollPageToTop();
+          } : undefined}
+          onOpenSettings={() => handleOpenAccountSection("plan")}
+          onOpenReport={handleOpenIssueReport}
           onOpenGuide={
             isAuthenticated ? () => setIsTutorialOpen(true) : undefined
           }
           showGuestSignupPrompt={route.name === "home"}
         />
       </div>
-    </div>
+    </header>
   );
 
-  const renderHeader = (leadingControl?: ReactNode) => (
+  const renderHeader = () => (
     <>
-      {renderToolbar(leadingControl)}
+      {renderToolbar()}
       <AuthReturnNotice />
     </>
   );
@@ -433,46 +371,10 @@ export default function App() {
           ? route.name
           : "home"
       }
-      isOpen={
-        isAuthenticated &&
-        isTutorialOpen &&
-        !isDevelopmentNoticeOpen &&
-        !isBetaWaitlistOpen &&
-        route.name !== "betaApprovals"
-      }
+      isOpen={isAuthenticated && isTutorialOpen}
       onClose={handleCloseTutorial}
       onNavigate={handleTutorialNavigate}
     />
-  );
-
-  const renderDevelopmentNotice = () => (
-    <NoticeDialog
-      actionIcon={
-        <CheckCircle2 aria-hidden="true" size={16} strokeWidth={2} />
-      }
-      confirmLabel="I understand"
-      description="You are exploring an early version of System Design Park. Features and saved data may change while we learn from beta members."
-      eyebrow="Beta Preview"
-      icon={<AlertTriangle aria-hidden="true" size={20} strokeWidth={2} />}
-      isOpen={
-        isDevelopmentNoticeOpen &&
-        !isBetaWaitlistOpen &&
-        route.name !== "betaApprovals"
-      }
-      onConfirm={() => setIsDevelopmentNoticeOpen(false)}
-      role="alertdialog"
-      title={DEVELOPMENT_NOTICE_LABEL}
-      tone="warning"
-    >
-      <ul className="notice-dialog__list">
-        <li>
-          {features.betaWaitlist
-            ? "Join the waitlist. Approved members receive complimentary Plus access during beta."
-            : "Use the app for exploration and practice, but expect rough edges."}
-        </li>
-        <li>AI responses and product details may be revised before launch.</li>
-      </ul>
-    </NoticeDialog>
   );
 
   const renderOverlays = () => (
@@ -486,30 +388,14 @@ export default function App() {
         routeName={route.name}
         onClose={() => setIsIssueReportOpen(false)}
       />
-      {features.betaWaitlist ? (
-        <BetaWaitlistDialog
-          isOpen={isBetaWaitlistOpen}
-          onClose={handleCloseBetaWaitlist}
-          onExplore={goToLibrary}
-        />
-      ) : null}
       {renderTutorial()}
-      {renderDevelopmentNotice()}
     </>
   );
 
   if (route.name === "playground") {
     return (
       <div className="shell shell--playground">
-        {renderHeader(
-          playgroundSaveStatus ? (
-            <span
-              className={`app-toolbar__save-status app-toolbar__save-status--${playgroundSaveStatus.statusTone}`}
-            >
-              {playgroundSaveStatus.statusLabel}
-            </span>
-          ) : null,
-        )}
+        {renderHeader()}
 
         <PracticePlaygroundPage
           isPracticed={routeProblem ? practicedIds.has(routeProblem.id) : false}
@@ -537,12 +423,7 @@ export default function App() {
 
             actions.setStarted(routeProblem.id, false);
           }}
-          onOpenPricing={
-            features.betaWaitlist
-              ? () => handleOpenBeta("playground")
-              : goToPricing
-          }
-          onSaveStatusChange={setPlaygroundSaveStatus}
+          onOpenPricing={goToPricing}
         />
         {renderOverlays()}
       </div>
@@ -558,14 +439,8 @@ export default function App() {
           categories={categories}
           featuredProblems={problems.slice(0, 3)}
           hasPremiumAccess={access.hasPremiumCatalog}
-          isBetaAccess={billingAccount?.plan.source === "beta"}
-          isBetaWaitlistPending={
-            billingAccount?.betaAccess?.status === "pending"
-          }
-          isBetaWaitlistEnabled={features.betaWaitlist}
           metrics={metrics}
           practicedIds={practicedIds}
-          onOpenBeta={() => handleOpenBeta("landing")}
           onOpenLibrary={goToLibrary}
           onPickRandomProblem={handlePickRandomProblem}
           onSelectProblem={handleSelectProblem}
@@ -575,23 +450,14 @@ export default function App() {
     );
   }
 
-  if (route.name === "betaApprovals" && features.betaWaitlist) {
-    return (
-      <div className="shell">
-        {renderHeader()}
-        <BetaApprovalDashboard onBack={goToLibrary} />
-        {renderOverlays()}
-      </div>
-    );
-  }
-
-  if (route.name === "pricing" && features.billing) {
+  if (route.name === "pricing" && features.pricing) {
     return (
       <div className="shell">
         {renderHeader()}
 
         <PricingPage
           onOpenAccount={handleOpenAccount}
+          onStartLearning={goToLibrary}
         />
         {renderOverlays()}
       </div>
@@ -618,9 +484,11 @@ export default function App() {
         {renderHeader()}
 
         <AccountBillingPage
-          isBillingEnabled={features.billing}
+          routePath={getCurrentRoutePath()}
           onClose={handleCloseAccount}
-          onOpenPricing={features.billing ? goToPricing : goToLibrary}
+          onOpenPricing={goToPricing}
+          onOpenSupport={handleOpenIssueReport}
+          onStartLearning={handleSelectProblem}
         />
         {renderOverlays()}
       </div>
